@@ -29,7 +29,8 @@ function(cmake_utils_configure_cache_launcher)
       else()
         set(_sccache_cache_dir "$ENV{TEMP}/sccache")
       endif()
-    elseif(DEFINED ENV{XDG_CACHE_HOME} AND NOT "$ENV{XDG_CACHE_HOME}" STREQUAL "")
+    elseif(DEFINED ENV{XDG_CACHE_HOME}
+           AND NOT "$ENV{XDG_CACHE_HOME}" STREQUAL "")
       set(_sccache_cache_dir "$ENV{XDG_CACHE_HOME}/sccache")
     else()
       set(_sccache_cache_dir "$ENV{HOME}/.cache/sccache")
@@ -37,7 +38,8 @@ function(cmake_utils_configure_cache_launcher)
     file(MAKE_DIRECTORY "${_sccache_cache_dir}")
     set(ENV{SCCACHE_DIR} "${_sccache_cache_dir}")
     set(_cache_launcher
-      "${CMAKE_COMMAND}" -E env "SCCACHE_DIR=${_sccache_cache_dir}" "CARGO_INCREMENTAL=0" "${_cache_executable}")
+        "${CMAKE_COMMAND}" -E env "SCCACHE_DIR=${_sccache_cache_dir}"
+        "CARGO_INCREMENTAL=0" "${_cache_executable}")
     message(STATUS "Using sccache: ${_cache_executable}")
     message(STATUS "sccache cache directory: ${_sccache_cache_dir}")
   else()
@@ -48,8 +50,8 @@ function(cmake_utils_configure_cache_launcher)
   foreach(_language C CXX OBJC OBJCXX)
     if(NOT CMAKE_${_language}_COMPILER_LAUNCHER OR
        (_cache_tool STREQUAL "sccache" AND CMAKE_${_language}_COMPILER_LAUNCHER MATCHES "ccache"))
-      set(CMAKE_${_language}_COMPILER_LAUNCHER "${_cache_launcher}" CACHE STRING
-          "${_language} compiler cache launcher" FORCE)
+      set(CMAKE_${_language}_COMPILER_LAUNCHER "${_cache_launcher}"
+          CACHE STRING "${_language} compiler cache launcher" FORCE)
     endif()
   endforeach()
 
@@ -58,14 +60,20 @@ function(cmake_utils_configure_cache_launcher)
       cmake_policy(SET CMP0141 NEW)
     endif()
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
-        "$<$<CONFIG:Debug,Dev,RelWithDebInfo>:Embedded>" CACHE STRING
-        "Use embedded MSVC debug information for compiler caching" FORCE)
+        "$<$<CONFIG:Debug,Dev,RelWithDebInfo>:Embedded>"
+        CACHE
+          STRING "Use embedded MSVC debug information for compiler caching"
+          FORCE)
   elseif(MSVC)
     foreach(_config DEBUG DEV RELEASE RELWITHDEBINFO)
-      string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_${_config} "${CMAKE_C_FLAGS_${_config}}")
-      string(REPLACE "/Zi" "/Z7" CMAKE_CXX_FLAGS_${_config} "${CMAKE_CXX_FLAGS_${_config}}")
-      set(CMAKE_C_FLAGS_${_config} "${CMAKE_C_FLAGS_${_config}}" CACHE STRING "" FORCE)
-      set(CMAKE_CXX_FLAGS_${_config} "${CMAKE_CXX_FLAGS_${_config}}" CACHE STRING "" FORCE)
+      string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_${_config}
+             "${CMAKE_C_FLAGS_${_config}}")
+      string(REPLACE "/Zi" "/Z7" CMAKE_CXX_FLAGS_${_config}
+             "${CMAKE_CXX_FLAGS_${_config}}")
+      set(CMAKE_C_FLAGS_${_config} "${CMAKE_C_FLAGS_${_config}}"
+          CACHE STRING "" FORCE)
+      set(CMAKE_CXX_FLAGS_${_config} "${CMAKE_CXX_FLAGS_${_config}}"
+          CACHE STRING "" FORCE)
     endforeach()
   endif()
 
