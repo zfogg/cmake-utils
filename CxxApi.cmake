@@ -55,9 +55,14 @@ function(cmake_utils_assert_exports check)
   file(CONFIGURE OUTPUT "${manifest}" CONTENT
     "set(required [==[@ARG_REQUIRED@]==])\nset(forbidden [==[@ARG_FORBIDDEN@]==])\n" @ONLY)
 
+  set(enabled 1)
+  if(ARG_CONFIGURATIONS)
+    string(REPLACE ";" "," configurations "${ARG_CONFIGURATIONS}")
+    set(enabled "$<CONFIG:${configurations}>")
+  endif()
   add_custom_command(OUTPUT "${stamp}"
     COMMAND "${CMAKE_COMMAND}" "-Dlibrary=$<TARGET_FILE:${ARG_TARGET}>"
-      "-Dformat=${format}" "-Dtool=${tool}" "-Dstamp=${stamp}"
+      "-Denabled=${enabled}" "-Dformat=${format}" "-Dtool=${tool}" "-Dstamp=${stamp}"
       "-Dmanifest=${manifest}" -P "${script}"
     DEPENDS "${ARG_TARGET}" "${tool}" "${script}" "${manifest}"
     COMMENT "Checking dynamic exports of ${ARG_TARGET}"
@@ -67,10 +72,5 @@ function(cmake_utils_assert_exports check)
   if(ARG_EXCLUDE_FROM_ALL)
     unset(default_target)
   endif()
-  set(dependency "${stamp}")
-  if(ARG_CONFIGURATIONS)
-    string(REPLACE ";" "," configurations "${ARG_CONFIGURATIONS}")
-    set(dependency "$<$<CONFIG:${configurations}>:${stamp}>")
-  endif()
-  add_custom_target("${check}" ${default_target} DEPENDS "${dependency}")
+  add_custom_target("${check}" ${default_target} DEPENDS "${stamp}")
 endfunction()

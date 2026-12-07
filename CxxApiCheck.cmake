@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 
+# Multi-config generators can schedule this output for every configuration.
+# Stamp inactive configurations without invoking the symbol inspection tool.
+if(DEFINED enabled AND NOT enabled)
+  file(TOUCH "${stamp}")
+  return()
+endif()
+
 # A failed check must not leave an up-to-date output, even if it was run
 # following a previously successful check.
 file(REMOVE "${stamp}")
