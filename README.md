@@ -7,11 +7,13 @@ Reusable CMake utilities shared by zfogg projects.
 Include after `project()` and use `DEPENDENCY_CACHE_DIR`,
 `DEPENDENCY_CACHE_SRC_DIR`, and `DEPENDENCY_CACHE_BUILD_DIR` for the current
 configuration. The default layout is `.deps-cache/Debug/src/Windows-amd64`
-and `.deps-cache/Debug/build/Windows-amd64`. Target architecture comes from
+and `.deps-cache/Debug/build/Windows-amd64-clang`. Target architecture comes from
 the CMake toolchain. Emscripten uses `wasm32`; set
 `DEPENDENCY_CACHE_SANITIZERS` when dependencies themselves are instrumented
 and `DEPENDENCY_CACHE_MUSL` for musl targets. These add `-sanitizers` and
-`-musl` to the platform name. Set `DEPENDENCY_CACHE_ROOT`,
+`-musl` to the platform name. The detected compiler (`clang`, `gcc`, or
+`msvc`) is appended last; script-mode consumers with no compiler omit it.
+Set `DEPENDENCY_CACHE_ROOT`,
 `DEPENDENCY_CACHE_PLATFORM`, `DEPENDENCY_CACHE_SRC_DIR`, or
 `DEPENDENCY_CACHE_BUILD_DIR` to override the defaults.
 
