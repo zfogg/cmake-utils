@@ -12,6 +12,7 @@ set(DEPENDENCY_CACHE_PLATFORM "" CACHE STRING "Override target cache platform")
 set(DEPENDENCY_CACHE_SANITIZERS OFF CACHE BOOL
     "Dependencies are built with sanitizer instrumentation")
 set(DEPENDENCY_CACHE_MUSL OFF CACHE BOOL "Dependencies target musl libc")
+set(DEPENDENCY_CACHE_DIR "" CACHE PATH "Override the configuration cache directory")
 set(DEPENDENCY_CACHE_SRC_DIR "" CACHE PATH "Override dependency sources directory")
 set(DEPENDENCY_CACHE_BUILD_DIR "" CACHE PATH "Override dependency build directory")
 
@@ -84,7 +85,9 @@ if(NOT DEPENDENCY_CACHE_PLATFORM MATCHES "^[A-Za-z0-9_-]+$")
   message(FATAL_ERROR "DEPENDENCY_CACHE_PLATFORM must be a simple directory name")
 endif()
 
-set(DEPENDENCY_CACHE_DIR "${DEPENDENCY_CACHE_ROOT}/${CMAKE_BUILD_TYPE}")
+if(NOT DEPENDENCY_CACHE_DIR)
+  set(DEPENDENCY_CACHE_DIR "${DEPENDENCY_CACHE_ROOT}/${CMAKE_BUILD_TYPE}")
+endif()
 if(NOT DEPENDENCY_CACHE_SRC_DIR)
   set(DEPENDENCY_CACHE_SRC_DIR "${DEPENDENCY_CACHE_DIR}/src/${DEPENDENCY_CACHE_PLATFORM}")
 endif()

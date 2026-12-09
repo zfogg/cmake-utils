@@ -13,7 +13,7 @@ the CMake toolchain. Emscripten uses `wasm32`; set
 and `DEPENDENCY_CACHE_MUSL` for musl targets. These add `-sanitizers` and
 `-musl` to the platform name. The detected compiler (`clang`, `gcc`, or
 `msvc`) is appended last; script-mode consumers with no compiler omit it.
-Set `DEPENDENCY_CACHE_ROOT`,
+Set `DEPENDENCY_CACHE_ROOT`, `DEPENDENCY_CACHE_DIR`,
 `DEPENDENCY_CACHE_PLATFORM`, `DEPENDENCY_CACHE_SRC_DIR`, or
 `DEPENDENCY_CACHE_BUILD_DIR` to override the defaults.
 
