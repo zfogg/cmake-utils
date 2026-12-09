@@ -103,11 +103,20 @@ The default `CMAKE_UTILS_BUILD_SYSTEM_ORDER` is `LLVM;GNU;MSVC`. Quote a
 replacement list in the shell, for example
 `-DCMAKE_UTILS_BUILD_SYSTEM_ORDER="GNU;LLVM;MSVC"`. With both
 `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER` set to `AUTO` (the default),
-the first available complete suite and its matching linker are selected. Set
-either to a family name to choose it explicitly, e.g.
-`-DCMAKE_UTILS_COMPILER=GNU -DCMAKE_UTILS_LINKER=GNU`. LLVM uses Clang and
-LLD; GNU uses GCC and BFD; MSVC uses the Microsoft compiler and linker.
-Compatible combinations depend on the platform and ABI.
+the first available complete compiler suite is selected. The default
+`CMAKE_UTILS_LINKER_ORDER` is `MOLD;GOLD;MATCHING;SYSTEM;LD`: prefer mold,
+then GNU gold, then the compiler's matching linker (LLD for Clang, BFD for
+GCC, or link.exe for MSVC), then the platform linker and finally `ld`. mold
+and gold are considered for native Linux ELF targets; incompatible choices
+are skipped. Set the order to `MATCHING;SYSTEM;LD` to use the compiler's
+usual linker first.
+
+Select explicitly with `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER`, for
+example `-DCMAKE_UTILS_COMPILER=GNU -DCMAKE_UTILS_LINKER=MOLD`. Linker values
+include `MOLD`, `GOLD`, `LLVM`, `GNU`, `MSVC`, `SYSTEM`, and `LD`; native
+CMake `CMAKE_LINKER_TYPE` also accepts supported CMake linker types. mold and
+gold require `ld.mold` and `ld.gold`, respectively. Compatible combinations
+depend on the platform and ABI.
 
 Native `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`, `CC`, and `CXX` settings
 take precedence over compiler selection. A specified `CMAKE_LINKER_TYPE`
@@ -122,7 +131,9 @@ Each family is implemented in its own module. To add a family to the ordered
 list, provide `<family>.cmake` alongside `Multiple.cmake`, defining
 `cmake_utils_probe_<family>` (three output variables for the C compiler, C++
 compiler and linker executable) and `cmake_utils_linker_<family>` (two output
-variables for the CMake linker type and the pre-3.29 driver flag).
+variables for the CMake linker type and the pre-3.29 driver flag). To add a
+linker preference, also define `cmake_utils_probe_linker_<family>` returning
+an available, compatible linker executable.
 
 Run `cmake -P tests/build-system.cmake` from a scratch directory to exercise
 selection, fallbacks and overrides with real Clang, LLD, GCC and Ninja. On

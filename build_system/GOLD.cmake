@@ -1,0 +1,28 @@
+include("${CMAKE_CURRENT_LIST_DIR}/NativeELF.cmake")
+
+# GNU gold links ELF objects on Linux; it is not a Windows or Apple linker.
+function(cmake_utils_probe_linker_GOLD output)
+  set(_cmake_utils_gold _cmake_utils_gold-NOTFOUND)
+  cmake_utils_native_elf(_native_elf)
+  if(_native_elf)
+    find_program(_cmake_utils_gold NAMES ld.gold)
+    if(_cmake_utils_gold)
+      execute_process(COMMAND "${_cmake_utils_gold}" --version
+        RESULT_VARIABLE _result OUTPUT_QUIET ERROR_QUIET)
+      if(NOT _result STREQUAL "0")
+        set(_cmake_utils_gold "")
+      endif()
+    endif()
+  endif()
+  set(${output} "${_cmake_utils_gold}" PARENT_SCOPE)
+  unset(_cmake_utils_gold CACHE)
+endfunction()
+
+function(cmake_utils_linker_GOLD out_type out_flag)
+  cmake_utils_probe_linker_GOLD(_gold)
+  if(NOT _gold)
+    message(FATAL_ERROR "GNU gold requires ld.gold and a native Linux ELF target")
+  endif()
+  set(${out_type} GOLD PARENT_SCOPE)
+  set(${out_flag} "-fuse-ld=gold" PARENT_SCOPE)
+endfunction()

@@ -1,0 +1,18 @@
+# Last resort: let the compiler use its platform ld.
+function(cmake_utils_probe_linker_LD output)
+  set(_cmake_utils_ld _cmake_utils_ld-NOTFOUND)
+  if(NOT CMAKE_HOST_WIN32 OR _family STREQUAL "GNU")
+    find_program(_cmake_utils_ld NAMES ld)
+  endif()
+  set(${output} "${_cmake_utils_ld}" PARENT_SCOPE)
+  unset(_cmake_utils_ld CACHE)
+endfunction()
+
+function(cmake_utils_linker_LD out_type out_flag)
+  cmake_utils_probe_linker_LD(_ld)
+  if(NOT _ld)
+    message(FATAL_ERROR "A compatible ld was not found on PATH")
+  endif()
+  set(${out_type} SYSTEM PARENT_SCOPE)
+  set(${out_flag} "" PARENT_SCOPE)
+endfunction()

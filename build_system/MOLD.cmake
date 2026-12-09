@@ -1,0 +1,28 @@
+include("${CMAKE_CURRENT_LIST_DIR}/NativeELF.cmake")
+
+# mold is an ELF linker for native Linux targets.
+function(cmake_utils_probe_linker_MOLD output)
+  set(_cmake_utils_mold _cmake_utils_mold-NOTFOUND)
+  cmake_utils_native_elf(_native_elf)
+  if(_native_elf)
+    find_program(_cmake_utils_mold NAMES ld.mold)
+    if(_cmake_utils_mold)
+      execute_process(COMMAND "${_cmake_utils_mold}" --version
+        RESULT_VARIABLE _result OUTPUT_QUIET ERROR_QUIET)
+      if(NOT _result STREQUAL "0")
+        set(_cmake_utils_mold "")
+      endif()
+    endif()
+  endif()
+  set(${output} "${_cmake_utils_mold}" PARENT_SCOPE)
+  unset(_cmake_utils_mold CACHE)
+endfunction()
+
+function(cmake_utils_linker_MOLD out_type out_flag)
+  cmake_utils_probe_linker_MOLD(_mold)
+  if(NOT _mold)
+    message(FATAL_ERROR "mold requires ld.mold and a native Linux ELF target")
+  endif()
+  set(${out_type} MOLD PARENT_SCOPE)
+  set(${out_flag} "-fuse-ld=mold" PARENT_SCOPE)
+endfunction()
