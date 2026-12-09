@@ -6,8 +6,14 @@ Reusable CMake utilities shared by zfogg projects.
 
 Include after `project()` and use `DEPENDENCY_CACHE_DIR`,
 `DEPENDENCY_CACHE_SRC_DIR`, and `DEPENDENCY_CACHE_BUILD_DIR` for the current
-configuration. The default layout is `.deps-cache/Debug/src/Windows-amd64`
-and `.deps-cache/Debug/build/Windows-amd64-clang`. Target architecture comes from
+configuration. The default layout is `.cmake-cache/Debug/src/Windows-amd64-clang`
+and `.cmake-cache/Debug/build/Windows-amd64-clang`. Set
+`DEPENDENCY_CACHE_DIR_NAME` to change `.cmake-cache`, for example to
+`.deps-cache`. Docker and WSL caches live under `docker/<distribution>` or
+`wsl/<distribution>` before the build configuration; Ubuntu, Arch, Fedora,
+and Debian names are normalized automatically. Set
+`DEPENDENCY_CACHE_HOST_ENVIRONMENT` and `DEPENDENCY_CACHE_HOST_DISTRO` to
+override detection. Target architecture comes from
 the CMake toolchain. Emscripten uses `wasm32`; set
 `DEPENDENCY_CACHE_SANITIZERS` when dependencies themselves are instrumented
 and `DEPENDENCY_CACHE_MUSL` for musl targets. These add `-sanitizers` and
@@ -22,6 +28,11 @@ Set `DEPENDENCY_CACHE_ROOT`, `DEPENDENCY_CACHE_DIR`,
 The directory layout does not establish binary compatibility by itself.
 Consumers must also isolate or validate compiler, generator, toolchain,
 sanitizer set and dependency options before reusing compiled artifacts.
+
+When the root is needed before `project()`, set
+`DEPENDENCY_CACHE_DEFER_TARGET_CONFIGURATION` to `ON` before including the
+module, then call `cmake_utils_dependency_cache_configure()` after `project()`
+has loaded the target toolchain and compiler.
 
 ## CacheLauncher.cmake
 
