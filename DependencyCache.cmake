@@ -1,74 +1,80 @@
 include_guard(GLOBAL)
+
+# Include after project() so cross-toolchain target information is available.
+# Script-mode consumers may set CMAKE_SYSTEM_NAME and CMAKE_SYSTEM_PROCESSOR
+# explicitly; otherwise the host is the target.
+if(NOT PROJECT_SOURCE_DIR)
+  set(PROJECT_SOURCE_DIR "${CMAKE_SOURCE_DIR}")
+endif()
 set(DEPENDENCY_CACHE_ROOT "${PROJECT_SOURCE_DIR}/.deps-cache"
-    CACHE PATH "Persistent dependency cache")
-set(DEPENDENCY_CACHE_PLATFORM "" CACHE STRING "Override host cache platform")
-if(NOT DEPENDENCY_CACHE_PLATFORM)
-  if(DEFINED ENV{CXX_TEMPLATE_DOCKER_DISTRO}
-     AND NOT "$ENV{CXX_TEMPLATE_DOCKER_DISTRO}" STREQUAL "")
-    string(TOLOWER "$ENV{CXX_TEMPLATE_DOCKER_DISTRO}" distro)
-    if(NOT distro MATCHES "^[a-z0-9_-]+$")
-      message(
-        FATAL_ERROR
-          "CXX_TEMPLATE_DOCKER_DISTRO must be a simple distribution identifier")
-    endif()
-    set(DEPENDENCY_CACHE_PLATFORM "Docker/${distro}")
-  elseif(CMAKE_HOST_WIN32)
-    set(DEPENDENCY_CACHE_PLATFORM Windows)
-  elseif(CMAKE_HOST_APPLE)
-    set(DEPENDENCY_CACHE_PLATFORM macOS)
-  elseif(EXISTS "/.dockerenv")
-    set(distro unknown)
-    if(EXISTS "/etc/os-release")
-      file(STRINGS "/etc/os-release" distro_line REGEX "^ID=")
-      if(distro_line MATCHES "^ID=\"?([A-Za-z0-9_-]+)")
-        string(TOLOWER "${CMAKE_MATCH_1}" distro)
-      endif()
-    endif()
-    set(DEPENDENCY_CACHE_PLATFORM "Docker/${distro}")
-  elseif(DEFINED ENV{WSL_DISTRO_NAME})
-    string(TOLOWER "$ENV{WSL_DISTRO_NAME}" distro)
-    string(REGEX REPLACE "[^a-z0-9_-]" "-" distro "${distro}")
-    if(distro MATCHES "^ubuntu")
-      set(distro ubuntu)
-    elseif(distro MATCHES "^arch")
-      set(distro arch)
-    endif()
-    set(DEPENDENCY_CACHE_PLATFORM "WSL/${distro}")
-  else()
-    set(DEPENDENCY_CACHE_PLATFORM Linux)
-  endif()
-endif()
-if(NOT DEPENDENCY_CACHE_PLATFORM MATCHES "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?$")
-  message(
-    FATAL_ERROR
-      "DEPENDENCY_CACHE_PLATFORM must be a relative platform or platform/distribution"
-  )
-endif()
-if(NOT CMAKE_BUILD_TYPE)
-  message(FATAL_ERROR "Set CMAKE_BUILD_TYPE for the dependency cache")
-endif()
+    CACHE PATH "Persistent dependency cache root")
+set(DEPENDENCY_CACHE_PLATFORM "" CACHE STRING "Override target cache platform")
+set(DEPENDENCY_CACHE_SANITIZERS OFF CACHE BOOL
+    "Dependencies are built with sanitizer instrumentation")
+set(DEPENDENCY_CACHE_MUSL OFF CACHE BOOL "Dependencies target musl libc")
+set(DEPENDENCY_CACHE_SRC_DIR "" CACHE PATH "Override dependency sources directory")
+set(DEPENDENCY_CACHE_BUILD_DIR "" CACHE PATH "Override dependency build directory")
+
 if(NOT CMAKE_BUILD_TYPE MATCHES "^[A-Za-z0-9_-]+$")
-  message(FATAL_ERROR "CMAKE_BUILD_TYPE must be a simple directory name")
+  message(FATAL_ERROR "Set CMAKE_BUILD_TYPE to a simple directory name")
 endif()
-set(DEPENDENCY_CACHE_SRC_DIR ""
-    CACHE PATH "Override dependency sources directory")
-set(DEPENDENCY_CACHE_BUILD_DIR ""
-    CACHE PATH "Override dependency build directory")
+
+if(NOT DEPENDENCY_CACHE_PLATFORM)
+  if(EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    set(_dependency_cache_platform wasm32)
+  else()
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+      set(_dependency_cache_os iOS)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows" OR
+           (NOT CMAKE_SYSTEM_NAME AND CMAKE_HOST_WIN32))
+      set(_dependency_cache_os Windows)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
+           (NOT CMAKE_SYSTEM_NAME AND CMAKE_HOST_APPLE))
+      set(_dependency_cache_os macOS)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
+           (NOT CMAKE_SYSTEM_NAME AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux"))
+      set(_dependency_cache_os Linux)
+    else()
+      message(FATAL_ERROR "Unknown dependency cache target system '${CMAKE_SYSTEM_NAME}'; set DEPENDENCY_CACHE_PLATFORM")
+    endif()
+    if(CMAKE_OSX_ARCHITECTURES)
+      set(_dependency_cache_arch "${CMAKE_OSX_ARCHITECTURES}")
+    elseif(CMAKE_SYSTEM_PROCESSOR)
+      set(_dependency_cache_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    else()
+      set(_dependency_cache_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    endif()
+    string(TOLOWER "${_dependency_cache_arch}" _dependency_cache_arch)
+    if(_dependency_cache_arch MATCHES "^(x86_64|amd64|x64)$")
+      set(_dependency_cache_arch amd64)
+    elseif(_dependency_cache_arch MATCHES "^(aarch64|arm64)$")
+      set(_dependency_cache_arch arm64)
+    else()
+      message(FATAL_ERROR "Unsupported dependency cache architecture '${_dependency_cache_arch}'; set DEPENDENCY_CACHE_PLATFORM")
+    endif()
+    set(_dependency_cache_platform "${_dependency_cache_os}")
+    if(DEPENDENCY_CACHE_SANITIZERS)
+      string(APPEND _dependency_cache_platform "-sanitizers")
+    endif()
+    string(APPEND _dependency_cache_platform "-${_dependency_cache_arch}")
+    if(DEPENDENCY_CACHE_MUSL)
+      string(APPEND _dependency_cache_platform "-musl")
+    endif()
+  endif()
+  set(DEPENDENCY_CACHE_PLATFORM "${_dependency_cache_platform}")
+endif()
+if(NOT DEPENDENCY_CACHE_PLATFORM MATCHES "^[A-Za-z0-9_-]+$")
+  message(FATAL_ERROR "DEPENDENCY_CACHE_PLATFORM must be a simple directory name")
+endif()
+
+set(DEPENDENCY_CACHE_DIR "${DEPENDENCY_CACHE_ROOT}/${CMAKE_BUILD_TYPE}")
 if(NOT DEPENDENCY_CACHE_SRC_DIR)
-  set(DEPENDENCY_CACHE_SRC_DIR
-      "${DEPENDENCY_CACHE_ROOT}/${CMAKE_BUILD_TYPE}/${DEPENDENCY_CACHE_PLATFORM}/src"
-  )
+  set(DEPENDENCY_CACHE_SRC_DIR "${DEPENDENCY_CACHE_DIR}/src/${DEPENDENCY_CACHE_PLATFORM}")
 endif()
 if(NOT DEPENDENCY_CACHE_BUILD_DIR)
-  set(DEPENDENCY_CACHE_BUILD_DIR
-      "${DEPENDENCY_CACHE_ROOT}/${CMAKE_BUILD_TYPE}/${DEPENDENCY_CACHE_PLATFORM}/build"
-  )
+  set(DEPENDENCY_CACHE_BUILD_DIR "${DEPENDENCY_CACHE_DIR}/build/${DEPENDENCY_CACHE_PLATFORM}")
 endif()
 set(DEPENDENCY_CACHE_EFFECTIVE_BUILD_DIR "${DEPENDENCY_CACHE_BUILD_DIR}"
     CACHE INTERNAL "Resolved dependency build directory" FORCE)
-file(MAKE_DIRECTORY "${DEPENDENCY_CACHE_SRC_DIR}"
-     "${DEPENDENCY_CACHE_BUILD_DIR}")
-message(
-  STATUS
-    "Dependency cache: ${DEPENDENCY_CACHE_PLATFORM} (${CMAKE_HOST_SYSTEM_PROCESSOR} host, ${CMAKE_SYSTEM_PROCESSOR} target)"
-)
+file(MAKE_DIRECTORY "${DEPENDENCY_CACHE_SRC_DIR}" "${DEPENDENCY_CACHE_BUILD_DIR}")
+message(STATUS "Dependency cache: ${DEPENDENCY_CACHE_PLATFORM} (${DEPENDENCY_CACHE_DIR})")

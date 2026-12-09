@@ -2,6 +2,23 @@
 
 Reusable CMake utilities shared by zfogg projects.
 
+## DependencyCache.cmake
+
+Include after `project()` and use `DEPENDENCY_CACHE_DIR`,
+`DEPENDENCY_CACHE_SRC_DIR`, and `DEPENDENCY_CACHE_BUILD_DIR` for the current
+configuration. The default layout is `.deps-cache/Debug/src/Windows-amd64`
+and `.deps-cache/Debug/build/Windows-amd64`. Target architecture comes from
+the CMake toolchain. Emscripten uses `wasm32`; set
+`DEPENDENCY_CACHE_SANITIZERS` when dependencies themselves are instrumented
+and `DEPENDENCY_CACHE_MUSL` for musl targets. These add `-sanitizers` and
+`-musl` to the platform name. Set `DEPENDENCY_CACHE_ROOT`,
+`DEPENDENCY_CACHE_PLATFORM`, `DEPENDENCY_CACHE_SRC_DIR`, or
+`DEPENDENCY_CACHE_BUILD_DIR` to override the defaults.
+
+The directory layout does not establish binary compatibility by itself.
+Consumers must also isolate or validate compiler, generator, toolchain,
+sanitizer set and dependency options before reusing compiled artifacts.
+
 ## CacheLauncher.cmake
 
 Include `CacheLauncher.cmake` after `project()` and call:
