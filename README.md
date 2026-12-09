@@ -55,6 +55,21 @@ and otherwise leaves compiler launchers unset. On Windows, sccache uses
 `%LOCALAPPDATA%\\Temp\\sccache`; on Unix it uses `$XDG_CACHE_HOME/sccache`
 or `$HOME/.cache/sccache`. Set `SCCACHE_DIR` in the environment to override it.
 
+With sccache supporting `--dtlto` and matching Clang, LLD and llvm-ar 21 or
+newer on supported ELF and Windows targets, the launcher enables ThinLTO and
+routes backend compilations through sccache. An explicitly chosen CMake IPO
+setting, compiler launcher, or non-LLD linker takes precedence. Set
+`USE_SCCACHE_THINLTO=OFF` to disable this integration. musl and Apple targets
+retain their existing settings. The build uses thin archives so backend jobs
+can be cached across links; installed copies are converted to self-contained
+archives. As with any IPO build, consumers need a compatible LLVM linker to
+link installed LLVM bitcode. Set `SCCACHE_BASEDIRS` for cross-directory cache
+sharing, and `SCCACHE_DTLTO_JOBS` to limit backend parallelism.
+
+Run `cmake -DTEST_SCCACHE=/path/to/sccache -P tests/thinlto.cmake` with a
+matching Clang toolchain to exercise a thin-archive build and an installed
+consumer. On Windows, add `-DTEST_C=clang-cl -DTEST_CXX=clang-cl`.
+
 For MSVC, it configures embedded debug information (`/Z7`) so object files
 remain cacheable. CMake 3.25 and newer use `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT`
 with policy CMP0141; older CMake versions replace `/Zi` in the debug flags.
