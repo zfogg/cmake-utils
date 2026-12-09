@@ -17,6 +17,8 @@ set(DEPENDENCY_CACHE_HOST_ENVIRONMENT "auto" CACHE STRING
     "Cache host environment: auto, native, docker, or wsl")
 set(DEPENDENCY_CACHE_HOST_DISTRO "" CACHE STRING
     "Override the Docker or WSL distribution name")
+set(DEPENDENCY_CACHE_OS_RELEASE_FILE "/etc/os-release" CACHE FILEPATH
+    "Distribution metadata used for Docker and WSL detection")
 set(DEPENDENCY_CACHE_SOURCE_DIR "" CACHE PATH
     "Source directory containing the default cache root")
 set(DEPENDENCY_CACHE_ROOT "" CACHE PATH "Override persistent dependency cache root")
@@ -44,8 +46,8 @@ if(NOT DEPENDENCY_CACHE_ROOT)
     if(NOT _dependency_cache_distro AND _dependency_cache_environment STREQUAL "wsl")
       set(_dependency_cache_distro "$ENV{WSL_DISTRO_NAME}")
     endif()
-    if(NOT _dependency_cache_distro AND EXISTS "/etc/os-release")
-      file(STRINGS "/etc/os-release" _dependency_cache_os_id REGEX "^ID=")
+    if(NOT _dependency_cache_distro AND EXISTS "${DEPENDENCY_CACHE_OS_RELEASE_FILE}")
+      file(STRINGS "${DEPENDENCY_CACHE_OS_RELEASE_FILE}" _dependency_cache_os_id REGEX "^ID=")
       string(REGEX REPLACE "^ID=\"?([^\"]+)\"?$" "\\1" _dependency_cache_distro "${_dependency_cache_os_id}")
     endif()
     string(TOLOWER "${_dependency_cache_distro}" _dependency_cache_distro)
