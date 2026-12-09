@@ -1,4 +1,8 @@
 include_guard(GLOBAL)
+cmake_policy(PUSH)
+if(POLICY CMP0126)
+  cmake_policy(SET CMP0126 NEW)
+endif()
 
 # Include after project() so cross-toolchain target information is available.
 # Script-mode consumers may set CMAKE_SYSTEM_NAME and CMAKE_SYSTEM_PROCESSOR
@@ -23,9 +27,15 @@ endif()
 if(NOT DEPENDENCY_CACHE_PLATFORM)
   if(EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     set(_dependency_cache_platform wasm32)
+    if(DEPENDENCY_CACHE_SANITIZERS)
+      string(APPEND _dependency_cache_platform "-sanitizers")
+    endif()
   else()
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
       set(_dependency_cache_os iOS)
+      if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+        string(APPEND _dependency_cache_os "-simulator")
+      endif()
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows" OR
            (NOT CMAKE_SYSTEM_NAME AND CMAKE_HOST_WIN32))
       set(_dependency_cache_os Windows)
@@ -98,3 +108,4 @@ set(DEPENDENCY_CACHE_EFFECTIVE_BUILD_DIR "${DEPENDENCY_CACHE_BUILD_DIR}"
     CACHE INTERNAL "Resolved dependency build directory" FORCE)
 file(MAKE_DIRECTORY "${DEPENDENCY_CACHE_SRC_DIR}" "${DEPENDENCY_CACHE_BUILD_DIR}")
 message(STATUS "Dependency cache: ${DEPENDENCY_CACHE_PLATFORM} (${DEPENDENCY_CACHE_DIR})")
+cmake_policy(POP)
