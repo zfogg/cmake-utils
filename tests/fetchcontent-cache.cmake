@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.30)
+string(RANDOM LENGTH 12 ALPHABET 0123456789abcdef _nonce)
+set(_root "${CMAKE_CURRENT_BINARY_DIR}/build/fetchcontent-test-${_nonce}")
+file(MAKE_DIRECTORY "${_root}/archive/source" "${_root}/project")
+file(WRITE "${_root}/archive/source/CMakeLists.txt" "add_library(fixture INTERFACE)\n")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${_root}/fixture.tar" --format=gnutar source
+                WORKING_DIRECTORY "${_root}/archive" COMMAND_ERROR_IS_FATAL ANY)
+file(SHA256 "${_root}/fixture.tar" _hash)
+file(WRITE "${_root}/project/CMakeLists.txt" [=[
+cmake_minimum_required(VERSION 3.30)
+project(fetch_cache NONE)
+set(CMAKE_BUILD_TYPE Debug)
+set(DEPENDENCY_CACHE_ROOT "${SHARED_CACHE}")
+include("${CACHE_MODULE}")
+dependency_cache_declare(fixture URL "file://${ARCHIVE}" URL_HASH "SHA256=${ARCHIVE_HASH}")
+dependency_cache_makeavailable(fixture)
+if(NOT TARGET fixture)
+  message(FATAL_ERROR "fixture target missing")
+endif()
+]=])
+set(_command "${CMAKE_COMMAND}" -S "${_root}/project" -G Ninja
+    "-DSHARED_CACHE=${_root}/cache" "-DCACHE_MODULE=${CMAKE_CURRENT_LIST_DIR}/../DependencyCache.cmake"
+    "-DARCHIVE=${_root}/fixture.tar" "-DARCHIVE_HASH=${_hash}")
+execute_process(COMMAND ${_command} -B "${_root}/first" COMMAND_ERROR_IS_FATAL ANY)
+file(RENAME "${_root}/fixture.tar" "${_root}/fixture.offline")
+execute_process(COMMAND ${_command} -B "${_root}/second" COMMAND_ERROR_IS_FATAL ANY)
+string(REPEAT "0" 64 _different_hash)
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_root}/project" -B "${_root}/changed" -G Ninja
+    "-DSHARED_CACHE=${_root}/cache" "-DCACHE_MODULE=${CMAKE_CURRENT_LIST_DIR}/../DependencyCache.cmake"
+    "-DARCHIVE=${_root}/fixture.tar" "-DARCHIVE_HASH=${_different_hash}"
+    RESULT_VARIABLE _changed_result OUTPUT_QUIET ERROR_QUIET)
+if(_changed_result STREQUAL "0")
+  message(FATAL_ERROR "Changed source identity incorrectly reused the cached checkout")
+endif()

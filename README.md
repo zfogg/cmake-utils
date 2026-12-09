@@ -29,6 +29,13 @@ The directory layout does not establish binary compatibility by itself.
 Consumers must also isolate or validate compiler, generator, toolchain,
 sanitizer set and dependency options before reusing compiled artifacts.
 
+Use `dependency_cache_declare(name ...)` followed by
+`dependency_cache_makeavailable(name)` (or `dependency_cache_populate(name)`
+for legacy populate-then-patch flows) to store completed FetchContent sources
+under `DEPENDENCY_CACHE_SRC_DIR`. A declaration and patch-script fingerprint
+prevents a second build directory from downloading the same source again;
+different pins or patch scripts cause a fresh population.
+
 When the root is needed before `project()`, set
 `DEPENDENCY_CACHE_DEFER_TARGET_CONFIGURATION` to `ON` before including the
 module, then call `cmake_utils_dependency_cache_configure()` after `project()`
