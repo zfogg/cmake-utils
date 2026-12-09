@@ -21,7 +21,7 @@ and `DEPENDENCY_CACHE_MUSL` for musl targets. These add `-sanitizers` and
 `msvc`) is appended last; script-mode consumers with no compiler omit it.
 iOS simulator builds use `iOS-simulator` to distinguish them from device
 builds, which can otherwise have the same architecture and compiler.
-Set `DEPENDENCY_CACHE_ROOT`, `DEPENDENCY_CACHE_DIR`,
+Set `DEPENDENCY_CACHE_SOURCE_DIR`, `DEPENDENCY_CACHE_ROOT`, `DEPENDENCY_CACHE_DIR`,
 `DEPENDENCY_CACHE_PLATFORM`, `DEPENDENCY_CACHE_SRC_DIR`, or
 `DEPENDENCY_CACHE_BUILD_DIR` to override the defaults.
 

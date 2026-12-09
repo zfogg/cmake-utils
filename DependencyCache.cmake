@@ -17,9 +17,13 @@ set(DEPENDENCY_CACHE_HOST_ENVIRONMENT "auto" CACHE STRING
     "Cache host environment: auto, native, docker, or wsl")
 set(DEPENDENCY_CACHE_HOST_DISTRO "" CACHE STRING
     "Override the Docker or WSL distribution name")
+set(DEPENDENCY_CACHE_SOURCE_DIR "" CACHE PATH
+    "Source directory containing the default cache root")
 set(DEPENDENCY_CACHE_ROOT "" CACHE PATH "Override persistent dependency cache root")
 if(NOT DEPENDENCY_CACHE_ROOT)
-  if(PROJECT_SOURCE_DIR)
+  if(DEPENDENCY_CACHE_SOURCE_DIR)
+    set(_dependency_cache_source_root "${DEPENDENCY_CACHE_SOURCE_DIR}")
+  elseif(PROJECT_SOURCE_DIR)
     set(_dependency_cache_source_root "${PROJECT_SOURCE_DIR}")
   else()
     set(_dependency_cache_source_root "${CMAKE_SOURCE_DIR}")
