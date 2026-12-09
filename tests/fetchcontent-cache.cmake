@@ -32,3 +32,26 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_root}/project" -B "${_root}/ch
 if(_changed_result STREQUAL "0")
   message(FATAL_ERROR "Changed source identity incorrectly reused the cached checkout")
 endif()
+
+# Populate-then-patch consumers use the older FetchContent entry point.
+file(MAKE_DIRECTORY "${_root}/legacy-project")
+file(COPY_FILE "${_root}/fixture.offline" "${_root}/legacy.tar")
+file(WRITE "${_root}/legacy-project/CMakeLists.txt" [=[
+cmake_minimum_required(VERSION 3.30)
+project(fetch_cache NONE)
+set(CMAKE_BUILD_TYPE Debug)
+set(DEPENDENCY_CACHE_ROOT "${SHARED_CACHE}")
+include("${CACHE_MODULE}")
+dependency_cache_declare(fixture URL "file://${ARCHIVE}" URL_HASH "SHA256=${ARCHIVE_HASH}")
+fetchcontent_getproperties(fixture)
+if(NOT fixture_POPULATED)
+  dependency_cache_populate(fixture)
+endif()
+add_subdirectory("${fixture_SOURCE_DIR}" "${fixture_BINARY_DIR}")
+]=])
+set(_legacy "${CMAKE_COMMAND}" -S "${_root}/legacy-project" -G Ninja
+    "-DSHARED_CACHE=${_root}/legacy-cache" "-DCACHE_MODULE=${CMAKE_CURRENT_LIST_DIR}/../DependencyCache.cmake"
+    "-DARCHIVE=${_root}/legacy.tar" "-DARCHIVE_HASH=${_hash}")
+execute_process(COMMAND ${_legacy} -B "${_root}/legacy-first" COMMAND_ERROR_IS_FATAL ANY)
+file(RENAME "${_root}/legacy.tar" "${_root}/legacy.offline")
+execute_process(COMMAND ${_legacy} -B "${_root}/legacy-second" COMMAND_ERROR_IS_FATAL ANY)
