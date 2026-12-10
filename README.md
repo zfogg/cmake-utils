@@ -125,7 +125,9 @@ and clang-cl flags are probed before use; source and build paths are mapped
 to `/cmake-utils/source1` and `/cmake-utils/build`. Coverage remains excluded
 when coverage flags are detected. LLVM bitcode may still contain paths that
 these flags do not map; cache hits on the frontend are needed for cross-tree
-ThinLTO backend hits. For source debugging, configure GDB with
+ThinLTO backend hits. With sccache 0.21.0, MSVC's `/pathmap` options can make
+the invocation non-cacheable even though the compiler accepts the mapping.
+For source debugging, configure GDB with
 `set substitute-path /cmake-utils/source1 /actual/source/root` or LLDB with
 `settings set target.source-map /cmake-utils/source1 /actual/source/root`.
 When using multiple explicit roots, later roots use `source2`, `source3`, etc.
