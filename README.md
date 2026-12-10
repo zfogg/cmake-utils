@@ -118,13 +118,14 @@ The default `CMAKE_UTILS_BUILD_SYSTEM_ORDER` is `LLVM;GNU;MSVC`. Quote a
 replacement list in the shell, for example
 `-DCMAKE_UTILS_BUILD_SYSTEM_ORDER="GNU;LLVM;MSVC"`. With both
 `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER` set to `AUTO` (the default),
-the first available complete compiler suite is selected. The default
-`CMAKE_UTILS_LINKER_ORDER` is `MOLD;GOLD;MATCHING;SYSTEM;LD`: prefer mold,
+the first available complete compiler suite is selected. On Windows, the default
+`CMAKE_UTILS_LINKER_ORDER` is `MATCHING;SYSTEM;LD`. Elsewhere it is
+`MOLD;GOLD;MATCHING;SYSTEM;LD`: prefer mold,
 then GNU gold, then the compiler's matching linker (LLD for Clang, BFD for
 GCC, or link.exe for MSVC), then the platform linker and finally `ld`. mold
 and gold are considered for native Linux ELF targets; incompatible choices
-are skipped. Set the order to `MATCHING;SYSTEM;LD` to use the compiler's
-usual linker first.
+are skipped. Set the order explicitly to override these defaults. A Windows
+`ld` fallback is only used with a compatible GNU toolchain.
 
 Select explicitly with `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER`, for
 example `-DCMAKE_UTILS_COMPILER=GNU -DCMAKE_UTILS_LINKER=MOLD`. Linker values

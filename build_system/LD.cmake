@@ -1,7 +1,10 @@
 # Last resort: let the compiler use its platform ld.
 function(cmake_utils_probe_linker_LD output)
   set(_cmake_utils_ld _cmake_utils_ld-NOTFOUND)
-  if(NOT CMAKE_HOST_WIN32 OR _family STREQUAL "GNU")
+  if(CMAKE_HOST_WIN32 AND _family STREQUAL "GNU")
+    include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/SYSTEM.cmake")
+    cmake_utils_probe_linker_SYSTEM(_cmake_utils_ld)
+  elseif(NOT CMAKE_HOST_WIN32)
     find_program(_cmake_utils_ld NAMES ld)
   endif()
   set(${output} "${_cmake_utils_ld}" PARENT_SCOPE)
