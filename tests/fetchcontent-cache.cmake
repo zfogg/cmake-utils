@@ -12,7 +12,8 @@ project(fetch_cache NONE)
 set(CMAKE_BUILD_TYPE Debug)
 set(DEPENDENCY_CACHE_ROOT "${SHARED_CACHE}")
 include("${CACHE_MODULE}")
-dependency_cache_declare(fixture URL "file://${ARCHIVE}" URL_HASH "SHA256=${ARCHIVE_HASH}")
+dependency_cache_declare(fixture URL "file://${ARCHIVE}" URL_HASH "SHA256=${ARCHIVE_HASH}"
+  BINARY_DIR "${DEPENDENCY_BUILD_DIR}")
 dependency_cache_makeavailable(fixture)
 if(NOT TARGET fixture)
   message(FATAL_ERROR "fixture target missing")
@@ -21,13 +22,37 @@ endif()
 set(_command "${CMAKE_COMMAND}" -S "${_root}/project" -G Ninja
     "-DSHARED_CACHE=${_root}/cache" "-DCACHE_MODULE=${CMAKE_CURRENT_LIST_DIR}/../DependencyCache.cmake"
     "-DARCHIVE=${_root}/fixture.tar" "-DARCHIVE_HASH=${_hash}")
-execute_process(COMMAND ${_command} -B "${_root}/first" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND ${_command} -B "${_root}/first"
+                "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-first" COMMAND_ERROR_IS_FATAL ANY)
 file(RENAME "${_root}/fixture.tar" "${_root}/fixture.offline")
-execute_process(COMMAND ${_command} -B "${_root}/second" COMMAND_ERROR_IS_FATAL ANY)
+# An existing cache written by the previous module used the full argument list,
+# including BINARY_DIR, as its source fingerprint. It must migrate offline.
+file(GLOB _markers "${_root}/cache/Debug/src/*/.metadata/fixture.sha256")
+list(LENGTH _markers _marker_count)
+if(NOT _marker_count EQUAL 1)
+  message(FATAL_ERROR "Expected one fixture source marker, found ${_marker_count}")
+endif()
+list(GET _markers 0 _marker)
+get_filename_component(_metadata_dir "${_marker}" DIRECTORY)
+get_filename_component(_source_root "${_metadata_dir}" DIRECTORY)
+set(_legacy_args URL "file://${_root}/fixture.tar" URL_HASH "SHA256=${_hash}"
+    BINARY_DIR "${_root}/dependency-first" SOURCE_DIR "${_source_root}/fixture")
+string(SHA256 _legacy_fingerprint "${_legacy_args}")
+file(WRITE "${_marker}" "${_legacy_fingerprint}\n")
+execute_process(COMMAND ${_command} -B "${_root}/first"
+                "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-first" COMMAND_ERROR_IS_FATAL ANY)
+file(READ "${_marker}" _migrated_fingerprint)
+string(STRIP "${_migrated_fingerprint}" _migrated_fingerprint)
+if(_migrated_fingerprint STREQUAL _legacy_fingerprint)
+  message(FATAL_ERROR "Legacy source marker was not migrated")
+endif()
+execute_process(COMMAND ${_command} -B "${_root}/second"
+                "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-second" COMMAND_ERROR_IS_FATAL ANY)
 string(REPEAT "0" 64 _different_hash)
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_root}/project" -B "${_root}/changed" -G Ninja
     "-DSHARED_CACHE=${_root}/cache" "-DCACHE_MODULE=${CMAKE_CURRENT_LIST_DIR}/../DependencyCache.cmake"
     "-DARCHIVE=${_root}/fixture.tar" "-DARCHIVE_HASH=${_different_hash}"
+    "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-changed"
     RESULT_VARIABLE _changed_result OUTPUT_QUIET ERROR_QUIET)
 if(_changed_result STREQUAL "0")
   message(FATAL_ERROR "Changed source identity incorrectly reused the cached checkout")
