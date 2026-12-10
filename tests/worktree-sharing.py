@@ -237,8 +237,11 @@ target_include_directories(cache_test PRIVATE high low deps/sub "${CMAKE_BINARY_
                             "CARGO_INCREMENTAL=0"]
                 samples = {"direct": [], "previous_launcher": [], "launcher": []}
                 before_benchmark = stats()
-                for _ in range(5):
+                for iteration in range(5):
                     for name, prefix in (("direct", []), ("previous_launcher", baseline), ("launcher", wrapper)):
+                        # Do not replace the same file repeatedly on Windows:
+                        # scanners and other processes can briefly hold it open.
+                        command[-1] = str(root / f"benchmark-{name}-{iteration}.o")
                         start = time.perf_counter()
                         run(*prefix, *command, env=bench_env)
                         samples[name].append((time.perf_counter() - start) * 1000)
@@ -266,6 +269,11 @@ target_include_directories(cache_test PRIVATE high low deps/sub "${CMAKE_BINARY_
                      'import os,json;print(json.dumps([os.getenv("SCCACHE_BASEDIRS"),os.getenv("SCCACHE_DIRECT"),os.getenv("CARGO_INCREMENTAL")]))']
             values = json.loads(run(*probe, env=override_env))
             assert values == [os.pathsep.join((c.as_posix(), extra.as_posix())), "false", "0"], values
+            arguments = ["C:\\path with spaces\\", "semi;colon", "", "]==]"]
+            argument_probe = ["cmake", "-DCMAKE_UTILS_SCCACHE_ACTIVE=1", "-P", wrapper_file,
+                              "--", sys.executable, "-c", "import json,sys;print(json.dumps(sys.argv[1:]))",
+                              *arguments]
+            assert json.loads(run(*argument_probe, env=env)) == arguments
             configure_env = env.copy()
             configure_env["SCCACHE_BASEDIRS"] = extra.as_posix()
             run("cmake", "-S", c, "-B", c / "build", "-DCMAKE_UTILS_SCCACHE_BASEDIRS=", env=configure_env)

@@ -115,7 +115,7 @@ function(cmake_utils_configure_sccache_thinlto sccache)
      NOT _lld_match OR NOT _ar_match OR
      NOT _lld_release VERSION_EQUAL _compiler_version OR
      NOT _ar_release VERSION_EQUAL _compiler_version)
-    message(STATUS "Matching lld and llvm-ar not found; ThinLTO backend caching disabled")
+    message(STATUS "Matching lld and llvm-ar not found; ThinLTO backend caching disabled (compiler: ${_compiler_version}; lld: ${_lld_version}; llvm-ar: ${_ar_version})")
     return()
   endif()
 

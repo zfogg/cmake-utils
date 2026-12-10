@@ -39,5 +39,11 @@ jobs:
       - uses: mozilla-actions/sccache-action@v0.0.11
         with:
           version: v0.21.0
+      - name: Show LLVM tool versions
+        run: |
+          command -v clang ld.lld llvm-ar
+          clang --version
+          ld.lld --version
+          llvm-ar --version
       - name: Exercise frontend and ThinLTO backend sharing
         run: python tests/thinlto-worktrees.py
