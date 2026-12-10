@@ -189,7 +189,17 @@ target_include_directories(cache_test PRIVATE high low deps/sub "${CMAKE_BINARY_
                 assert release_paths[0] == release_paths[1] and release_paths[0].endswith("path.c"), release_paths
             def path_build(tree, mapped):
                 directory = tree / ("mapped-build" if mapped else "debug-build")
-                configuration = run("cmake", "-S", tree, "-B", directory, "-G", generator,
+                source_arg = tree
+                build_arg = directory
+                if mapped and os.name == "nt":
+                    # Exercise Windows' 8.3 spelling, which may differ from
+                    # Git's and CMake's canonical spelling of the same root.
+                    import ctypes
+                    buffer = ctypes.create_unicode_buffer(32768)
+                    if ctypes.windll.kernel32.GetShortPathNameW(str(tree), buffer, len(buffer)):
+                        source_arg = Path(buffer.value)
+                        build_arg = source_arg / "mapped-build"
+                configuration = run("cmake", "-S", source_arg, "-B", build_arg, "-G", generator,
                     "-DCMAKE_BUILD_TYPE=Debug", f"-DMODULE={MODULE}",
                     f"-DCMAKE_UTILS_SCCACHE_EXECUTABLE={sccache}",
                     "-DUSE_SCCACHE_THINLTO=OFF",
