@@ -1,0 +1,51 @@
+name: Worktree cache sharing
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  worktrees:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.21.0
+      - name: Exercise isolated cache and worktrees
+        run: python tests/worktree-sharing.py
+      - name: Exercise launcher compatibility
+        run: python tests/launcher-compatibility.py
+
+  thinlto:
+    # The upstream LLVM binary is linked against libxml2.so.2, available on 24.04.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: KyleMayes/install-llvm-action@v2
+        with:
+          version: '21.1.8'
+      - uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.21.0
+      - name: Show LLVM tool versions
+        run: |
+          command -v clang ld.lld llvm-ar
+          clang --version
+          ld.lld --version
+          llvm-ar --version
+      - name: Exercise frontend and ThinLTO backend sharing
+        run: python tests/thinlto-worktrees.py
