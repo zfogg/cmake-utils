@@ -37,9 +37,10 @@ function(cmake_utils_configure_sccache_thinlto sccache)
   # locating sccache on PATH does not mean the caller actually chose it.
   foreach(_lang C CXX)
     if(CMAKE_${_lang}_COMPILER_LOADED)
+      string(TOLOWER "${CMAKE_${_lang}_COMPILER_LAUNCHER}" _launcher_lower)
       if(NOT CMAKE_${_lang}_COMPILER_ID STREQUAL "Clang" OR
          CMAKE_${_lang}_COMPILER_VERSION VERSION_LESS 21 OR
-         NOT CMAKE_${_lang}_COMPILER_LAUNCHER MATCHES "(^|[/\\\\;])sccache(\\.exe)?($|;)")
+         NOT _launcher_lower MATCHES "(^|[/\\\\;])sccache(\\.exe)?($|;)")
         return()
       endif()
       set(_launcher "${CMAKE_${_lang}_COMPILER_LAUNCHER}")
