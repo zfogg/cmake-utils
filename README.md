@@ -67,6 +67,12 @@ No worktrees are enumerated. Older or unrecognised sccache versions keep the
 existing launcher behavior. Set `USE_SCCACHE_WORKTREE_SHARING=OFF` to remove
 the module's automatic settings on the next configuration.
 
+An existing build tree configured by an older version of this module has no
+launcher ownership marker, so its cached launcher is treated as user-owned.
+To adopt the new launcher in that build tree, clear the relevant cached
+`CMAKE_<LANG>_COMPILER_LAUNCHER` entries when reconfiguring, for example with
+`cmake -U CMAKE_C_COMPILER_LAUNCHER -U CMAKE_CXX_COMPILER_LAUNCHER ...`.
+
 For unusual layouts, set `CMAKE_UTILS_SCCACHE_BASEDIRS` to a CMake list of
 existing absolute directories. For example:
 
