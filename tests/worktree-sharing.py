@@ -283,7 +283,9 @@ target_include_directories(cache_test PRIVATE high low deps/sub "${CMAKE_BINARY_
                      "--", sys.executable, "-c",
                      'import os,json;print(json.dumps([os.getenv("SCCACHE_BASEDIRS"),os.getenv("SCCACHE_DIRECT"),os.getenv("CARGO_INCREMENTAL")]))']
             values = json.loads(run(*probe, env=override_env))
-            assert values == [os.pathsep.join((c.as_posix(), extra.as_posix())), "false", "0"], values
+            actual_roots = [os.path.normcase(os.path.realpath(x)) for x in values[0].split(os.pathsep)]
+            expected_roots = [os.path.normcase(os.path.realpath(x)) for x in (c, extra)]
+            assert actual_roots == expected_roots and values[1:] == ["false", "0"], values
             arguments = ["C:\\path with spaces\\", "semi;colon", "", "]==]"]
             argument_probe = ["cmake", "-DCMAKE_UTILS_SCCACHE_ACTIVE=1", "-P", wrapper_file,
                               "--", sys.executable, "-c", "import json,sys;print(json.dumps(sys.argv[1:]))",
