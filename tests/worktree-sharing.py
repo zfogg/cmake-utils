@@ -196,7 +196,10 @@ target_include_directories(cache_test PRIVATE high low deps/sub "${CMAKE_BINARY_
                     f"-DUSE_SCCACHE_REPRODUCIBLE_PATHS={'ON' if mapped else 'OFF'}", env=env)
                 if mapped:
                     print(configuration, flush=True)
-                run("cmake", "--build", directory, "--target", "path_test", env=env)
+                build_output = run("cmake", "--build", directory, "--target", "path_test", "--verbose", env=env)
+                if mapped:
+                    print(build_output, flush=True)
+                    print((directory / "CMakeFiles" / "cmake-utils-sccache-env.cmake").read_text().splitlines()[3], flush=True)
                 exe = directory / ("path_test.exe" if os.name == "nt" else "path_test")
                 return run(exe, env=env).strip().replace("\\", "/")
 
