@@ -57,14 +57,16 @@ or `$HOME/.cache/sccache`. Set `SCCACHE_DIR` in the environment to override it.
 
 ### Worktree sharing
 
-With sccache 0.21.0 or newer, `USE_SCCACHE_WORKTREE_SHARING` defaults to
+With CMake 3.20 or newer and sccache 0.21.0 or newer,
+`USE_SCCACHE_WORKTREE_SHARING` defaults to
 `ON`. At configure time, Git identifies the root of this checkout once; if
 Git or repository metadata is unavailable the top-level CMake source
 directory is used. Each build supplies its own `SCCACHE_BASEDIRS` to each
 compiler invocation, so a worktree created after the server started works
 without a server restart. Submodules keep their paths relative to that root.
-No worktrees are enumerated. Older or unrecognised sccache versions keep the
-existing launcher behavior. Set `USE_SCCACHE_WORKTREE_SHARING=OFF` to remove
+No worktrees are enumerated. Earlier CMake versions and older or unrecognised
+sccache versions keep the existing launcher behavior. Set
+`USE_SCCACHE_WORKTREE_SHARING=OFF` to remove
 the module's automatic settings on the next configuration.
 
 An existing build tree configured by an older version of this module has no

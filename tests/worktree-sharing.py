@@ -189,11 +189,13 @@ target_include_directories(cache_test PRIVATE high low deps/sub "${CMAKE_BINARY_
                 assert release_paths[0] == release_paths[1] and release_paths[0].endswith("path.c"), release_paths
             def path_build(tree, mapped):
                 directory = tree / ("mapped-build" if mapped else "debug-build")
-                run("cmake", "-S", tree, "-B", directory, "-G", generator,
+                configuration = run("cmake", "-S", tree, "-B", directory, "-G", generator,
                     "-DCMAKE_BUILD_TYPE=Debug", f"-DMODULE={MODULE}",
                     f"-DCMAKE_UTILS_SCCACHE_EXECUTABLE={sccache}",
                     "-DUSE_SCCACHE_THINLTO=OFF",
                     f"-DUSE_SCCACHE_REPRODUCIBLE_PATHS={'ON' if mapped else 'OFF'}", env=env)
+                if mapped:
+                    print(configuration, flush=True)
                 run("cmake", "--build", directory, "--target", "path_test", env=env)
                 exe = directory / ("path_test.exe" if os.name == "nt" else "path_test")
                 return run(exe, env=env).strip().replace("\\", "/")
