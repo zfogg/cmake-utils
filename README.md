@@ -55,6 +55,88 @@ and otherwise leaves compiler launchers unset. On Windows, sccache uses
 `%LOCALAPPDATA%\\Temp\\sccache`; on Unix it uses `$XDG_CACHE_HOME/sccache`
 or `$HOME/.cache/sccache`. Set `SCCACHE_DIR` in the environment to override it.
 
+### Worktree sharing
+
+With CMake 3.20 or newer and sccache 0.21.0 or newer,
+`USE_SCCACHE_WORKTREE_SHARING` defaults to
+`ON`. At configure time, Git identifies the root of this checkout once; if
+Git or repository metadata is unavailable the top-level CMake source
+directory is used. Each build supplies its own `SCCACHE_BASEDIRS` to each
+compiler invocation, so a worktree created after the server started works
+without a server restart. Submodules keep their paths relative to that root.
+No worktrees are enumerated. Earlier CMake versions and older or unrecognised
+sccache versions keep the existing launcher behavior. Set
+`USE_SCCACHE_WORKTREE_SHARING=OFF` to remove
+the module's automatic settings on the next configuration.
+
+An existing build tree configured by an older version of this module has no
+launcher ownership marker, so its cached launcher is treated as user-owned.
+To adopt the new launcher in that build tree, clear the relevant cached
+`CMAKE_<LANG>_COMPILER_LAUNCHER` entries when reconfiguring, for example with
+`cmake -U CMAKE_C_COMPILER_LAUNCHER -U CMAKE_CXX_COMPILER_LAUNCHER ...`.
+
+For unusual layouts, set `CMAKE_UTILS_SCCACHE_BASEDIRS` to a CMake list of
+existing absolute directories. For example:
+
+```sh
+cmake -S . -B /tmp/project-build -G Ninja \
+  '-DCMAKE_UTILS_SCCACHE_BASEDIRS=/home/me/project;/tmp/project-build'
+```
+
+The source and build directories must have equivalent relative layouts in
+each checkout. Adding a separate build root can improve hits for generated
+files, but can also make unrelated files appear equivalent: only use roots
+whose corresponding contents really are interchangeable. The module does
+not automatically add external build roots. Filesystem roots, relative paths,
+and paths that cannot be represented in the host's path list are rejected.
+Paths are resolved through symlinks; when the source directory uses a symlink
+to the repository root, its equivalent spelling is included as well. Windows
+matches are case insensitive in sccache. Explicit CMake directories take
+precedence over the environment.
+Otherwise, an existing `SCCACHE_BASEDIRS` in the build environment, including
+an empty value, wins over a configure-time environment value and the discovered
+root, in that order. The per-compile value overrides
+the server's TOML `basedirs` for that compilation. It does not change global
+configuration or restart the server. Other environment settings, including
+remote-cache settings and a build-time `SCCACHE_DIR`, are inherited.
+
+Sharing forces `SCCACHE_DIRECT=false` by default. sccache's direct mode records
+headers actually opened, not missing candidates earlier in the include search
+path. A newly added or removed header, or a header shadowing another between
+checkouts, can therefore return stale objects. `USE_SCCACHE_WORKTREE_DIRECT_MODE=ON`
+is an explicit opt-in to that risk. This module does not relax header-content,
+timestamp, time-macro, or system-header checks.
+
+Cache-key normalization does not rewrite debug information, `__FILE__`,
+coverage metadata, dependency files, or LLVM bitcode. A cache hit can otherwise
+return a different checkout's `__FILE__` string even in Release. For unmapped
+compilations the launcher runs a preprocessing safety check: if an expanded
+path under a base directory or a source-location builtin appears in the
+preprocessed code, it disables sharing for that compilation. It also falls
+back to unshared caching if the compiler, command form, or preprocessing
+cannot be checked safely. This adds a preprocessor invocation on a cache hit.
+By default automatic sharing is disabled for Debug, Dev and RelWithDebInfo,
+and when debug or coverage flags are detected. Target-specific flags that the
+launcher cannot recognize may still require disabling sharing. An
+empty `SCCACHE_BASEDIRS` is passed for those configurations, also overriding a
+server-level value. To opt into changing compiler output paths, set
+`USE_SCCACHE_REPRODUCIBLE_PATHS=ON`. Supported GCC, Clang, AppleClang, MSVC,
+and clang-cl flags are probed before use; source and build paths are mapped
+to `/cmake-utils/source1` and `/cmake-utils/build`. Coverage remains excluded
+when coverage flags are detected. LLVM bitcode may still contain paths that
+these flags do not map; cache hits on the frontend are needed for cross-tree
+ThinLTO backend hits. With sccache 0.21.0, MSVC's `/pathmap` options can make
+the invocation non-cacheable even though the compiler accepts the mapping.
+For source debugging, configure GDB with
+`set substitute-path /cmake-utils/source1 /actual/source/root` or LLDB with
+`settings set target.source-map /cmake-utils/source1 /actual/source/root`.
+When using multiple explicit roots, later roots use `source2`, `source3`, etc.
+
+Compiler and linker launchers are supported by the Ninja and Makefile
+generators. Other generators may ignore them. User-specified compiler
+launchers are left alone. The module uses a small CMake environment launcher;
+no additional installed runtime is required.
+
 With sccache supporting `--dtlto` and matching Clang, LLD and llvm-ar 21 or
 newer on supported ELF and Windows targets, the launcher enables ThinLTO and
 routes backend compilations through sccache. An explicitly chosen CMake IPO
@@ -63,12 +145,20 @@ setting, compiler launcher, or non-LLD linker takes precedence. Set
 retain their existing settings. The build uses thin archives so backend jobs
 can be cached across links; installed copies are converted to self-contained
 archives. As with any IPO build, consumers need a compatible LLVM linker to
-link installed LLVM bitcode. Set `SCCACHE_BASEDIRS` for cross-directory cache
-sharing, and `SCCACHE_DTLTO_JOBS` to limit backend parallelism.
+link installed LLVM bitcode. The link command itself is not cached. On CMake
+3.27 and newer an environment-only linker launcher passes the sharing settings
+to lld and its backend distributor. CMake 3.21–3.26 supports this for
+single-configuration generators; CMake 3.20 uses a link command prefix for
+those generators. Earlier multi-configuration generators do not receive the
+same configuration-specific backend settings. Set `SCCACHE_DTLTO_JOBS` to
+limit backend parallelism.
 
 Run `cmake -DTEST_SCCACHE=/path/to/sccache -P tests/thinlto.cmake` with a
 matching Clang toolchain to exercise a thin-archive build and an installed
 consumer. On Windows, add `-DTEST_C=clang-cl -DTEST_CXX=clang-cl`.
+Run `python tests/worktree-sharing.py` for the private-server Git worktree
+integration test. It requires Git, Ninja, a working C compiler, and sccache
+0.21.0 or later; it never stops the ordinary server or deletes its cache.
 
 For MSVC, it configures embedded debug information (`/Z7`) so object files
 remain cacheable. CMake 3.25 and newer use `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT`
