@@ -51,6 +51,17 @@ if(_migrated_fingerprint STREQUAL _legacy_fingerprint)
 endif()
 execute_process(COMMAND ${_command} -B "${_root}/second"
                 "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-second" COMMAND_ERROR_IS_FATAL ANY)
+# An empty directory left by interrupted cleanup must not be accepted merely
+# because its source identity marker survived.
+file(REMOVE_RECURSE "${_source_root}/fixture")
+file(MAKE_DIRECTORY "${_source_root}/fixture")
+file(COPY_FILE "${_root}/fixture.offline" "${_root}/fixture.tar")
+execute_process(COMMAND ${_command} -B "${_root}/first"
+                "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-first" COMMAND_ERROR_IS_FATAL ANY)
+if(NOT EXISTS "${_source_root}/fixture/CMakeLists.txt")
+  message(FATAL_ERROR "An empty source directory was not repopulated")
+endif()
+file(REMOVE "${_root}/fixture.tar")
 string(REPEAT "0" 64 _different_hash)
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_root}/project" -B "${_root}/changed" -G Ninja
     "-DSHARED_CACHE=${_root}/cache" "-DCACHE_MODULE=${CMAKE_CURRENT_LIST_DIR}/../DependencyCache.cmake"

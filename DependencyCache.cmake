@@ -267,9 +267,13 @@ function(dependency_cache_declare name)
     set_property(GLOBAL PROPERTY "_dependency_cache_${_property_name}_source" "${_source}")
     set(_source_is_current FALSE)
     if(EXISTS "${_marker}" AND IS_DIRECTORY "${_source}")
+      # A failed population or external cleanup can leave a directory behind
+      # after its contents have gone. A matching marker alone is not enough to
+      # treat that directory as a usable checkout.
+      file(GLOB _source_entries LIST_DIRECTORIES TRUE "${_source}/*")
       file(READ "${_marker}" _previous_identity)
       string(STRIP "${_previous_identity}" _previous_identity)
-      if(_previous_identity STREQUAL _identity OR _previous_identity STREQUAL _legacy_identity)
+      if(_source_entries AND (_previous_identity STREQUAL _identity OR _previous_identity STREQUAL _legacy_identity))
         set(_source_is_current TRUE)
         if(NOT _previous_identity STREQUAL _identity)
           file(WRITE "${_marker}" "${_identity}\n")
