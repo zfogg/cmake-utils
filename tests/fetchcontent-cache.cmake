@@ -80,3 +80,23 @@ set(_legacy "${CMAKE_COMMAND}" -S "${_root}/legacy-project" -G Ninja
 execute_process(COMMAND ${_legacy} -B "${_root}/legacy-first" COMMAND_ERROR_IS_FATAL ANY)
 file(RENAME "${_root}/legacy.tar" "${_root}/legacy.offline")
 execute_process(COMMAND ${_legacy} -B "${_root}/legacy-second" COMMAND_ERROR_IS_FATAL ANY)
+
+# Revisit an existing parent after another parent replaced the shared source.
+# Parent-local FetchContent stamps must not mask the changed checkout.
+file(RENAME "${_root}/fixture.offline" "${_root}/fixture.tar")
+file(WRITE "${_root}/archive/source/version.txt" "second\n")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${_root}/fixture2.tar" --format=gnutar source
+                WORKING_DIRECTORY "${_root}/archive" COMMAND_ERROR_IS_FATAL ANY)
+file(SHA256 "${_root}/fixture2.tar" _hash2)
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_root}/project" -B "${_root}/second" -G Ninja
+    "-DSHARED_CACHE=${_root}/cache" "-DCACHE_MODULE=${CMAKE_CURRENT_LIST_DIR}/../DependencyCache.cmake"
+    "-DARCHIVE=${_root}/fixture2.tar" "-DARCHIVE_HASH=${_hash2}"
+    "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-second" COMMAND_ERROR_IS_FATAL ANY)
+if(NOT EXISTS "${_source_root}/fixture/version.txt")
+  message(FATAL_ERROR "Changed source was not populated")
+endif()
+execute_process(COMMAND ${_command} -B "${_root}/first"
+                "-DDEPENDENCY_BUILD_DIR=${_root}/dependency-first" COMMAND_ERROR_IS_FATAL ANY)
+if(EXISTS "${_source_root}/fixture/version.txt")
+  message(FATAL_ERROR "Parent-local stamps retained the wrong shared source version")
+endif()
