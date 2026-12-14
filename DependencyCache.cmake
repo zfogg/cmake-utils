@@ -291,6 +291,11 @@ function(dependency_cache_declare name)
       # have replaced that checkout since these stamps were written.
       foreach(_step download update patch)
         file(REMOVE "${CMAKE_BINARY_DIR}/CMakeFiles/fc-stamp/${_name}/${_step}.stamp")
+        # CMP0168 OLD drives an ExternalProject sub-build instead of direct
+        # population. Its step stamps are stored under FETCHCONTENT_BASE_DIR.
+        if(_name MATCHES "^[A-Za-z0-9_.+-]+$")
+          file(REMOVE "${FETCHCONTENT_BASE_DIR}/${_name}-subbuild/${_name}-populate-prefix/src/${_name}-populate-stamp/${_name}-populate-${_step}")
+        endif()
       endforeach()
     endif()
   endif()
