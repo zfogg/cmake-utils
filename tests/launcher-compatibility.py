@@ -39,10 +39,32 @@ if(MODE STREQUAL "old")
   set(CMAKE_UTILS_SCCACHE_EXECUTABLE "${FAKE}")
 elseif(MODE STREQUAL "prerelease")
   set(CMAKE_UTILS_SCCACHE_EXECUTABLE "${PRERELEASE}")
-elseif(MODE STREQUAL "nogit" OR MODE STREQUAL "git")
+elseif(MODE STREQUAL "nogit" OR MODE STREQUAL "git" OR MODE STREQUAL "win-clang")
   set(CMAKE_UTILS_SCCACHE_EXECUTABLE "${CURRENT}")
+  if(MODE STREQUAL "win-clang")
+    set(CMAKE_C_COMPILER_LOADED TRUE)
+    set(CMAKE_C_COMPILER_ID "Clang")
+    set(CMAKE_C_SIMULATE_ID "MSVC")
+    set(CMAKE_C_COMPILER_FRONTEND_VARIANT "GNU")
+    set(CMAKE_C_COMPILER_VERSION "23.1.3")
+    set(CMAKE_CXX_COMPILER_LOADED TRUE)
+    set(CMAKE_CXX_COMPILER_ID "Clang")
+    set(CMAKE_CXX_SIMULATE_ID "MSVC")
+    set(CMAKE_CXX_COMPILER_FRONTEND_VARIANT "GNU")
+    set(CMAKE_CXX_COMPILER_VERSION "23.1.3")
+  endif()
 elseif(MODE STREQUAL "invalid")
   set(CMAKE_UTILS_SCCACHE_EXECUTABLE "${CMAKE_COMMAND}")
+elseif(MODE STREQUAL "win-clang")
+  foreach(_lang C CXX)
+    if(NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreaded STREQUAL "-fms-runtime-lib=static" OR
+       NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDebug STREQUAL "-fms-runtime-lib=static_dbg" OR
+       NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDLL STREQUAL "-fms-runtime-lib=dll" OR
+       NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDebugDLL STREQUAL "-fms-runtime-lib=dll_dbg" OR
+       NOT "${CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_DEBUG_INFORMATION_FORMAT_Embedded}" STREQUAL "-g;-gcodeview")
+      message(FATAL_ERROR "Windows GNU-Clang sccache runtime/debug flags were not rewritten for ${_lang}")
+    endif()
+  endforeach()
 elseif(MODE STREQUAL "ccache")
   set(CMAKE_UTILS_SCCACHE_EXECUTABLE "CMAKE_UTILS_SCCACHE_EXECUTABLE-NOTFOUND")
   set(CMAKE_UTILS_CCACHE_EXECUTABLE "${CMAKE_COMMAND}")
@@ -74,6 +96,16 @@ elseif(MODE STREQUAL "nogit" OR MODE STREQUAL "git")
   if(_found EQUAL -1)
     message(FATAL_ERROR "Missing Git fallback did not use the source directory")
   endif()
+elseif(MODE STREQUAL "win-clang")
+  foreach(_lang C CXX)
+    if(NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreaded STREQUAL "-fms-runtime-lib=static" OR
+       NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDebug STREQUAL "-fms-runtime-lib=static_dbg" OR
+       NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDLL STREQUAL "-fms-runtime-lib=dll" OR
+       NOT CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDebugDLL STREQUAL "-fms-runtime-lib=dll_dbg" OR
+       NOT "${CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_DEBUG_INFORMATION_FORMAT_Embedded}" STREQUAL "-g;-gcodeview")
+      message(FATAL_ERROR "Windows GNU-Clang sccache runtime/debug flags were not rewritten for ${_lang}")
+    endif()
+  endforeach()
 elseif(MODE STREQUAL "ccache")
   if(NOT CMAKE_UTILS_CACHE_TOOL STREQUAL "ccache" OR
      NOT CMAKE_CXX_COMPILER_LAUNCHER STREQUAL CMAKE_COMMAND)
@@ -85,7 +117,7 @@ endif()
 ''')
         env = os.environ.copy()
         env["SCCACHE_DIR"] = str(root / "cache")
-        for mode in ("old", "prerelease", "invalid", "nogit", "ccache", "missing"):
+        for mode in ("old", "prerelease", "invalid", "nogit", "win-clang", "ccache", "missing"):
             subprocess.run(["cmake", f"-DMODE={mode}", f"-DMODULE={module}",
                             f"-DFAKE={fake}", f"-DPRERELEASE={prerelease}",
                             f"-DCURRENT={current}", "-P", str(script)], cwd=root,

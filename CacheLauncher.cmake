@@ -452,6 +452,34 @@ function(cmake_utils_configure_cache_launcher)
     endforeach()
   endif()
 
+  if(_cache_tool STREQUAL "sccache")
+    # CMake's Windows-Clang module defaults GNU-driver Clang (clang/clang++) on
+    # the MSVC ABI to -Xclang -flto-visibility-public-std / -Xclang --dependent-lib
+    # and -g -Xclang -gcodeview. sccache rejects -Xclang -flto-visibility-public-std
+    # as an unknown flag (0% cache rate on static-CRT builds), and -Xclang also
+    # disables worktree sharing in SccacheEnvironment.cmake.in. Clang 16+ supports
+    # native -fms-runtime-lib=* and -gcodeview driver flags that emit identical
+    # cc1 arguments without -Xclang.
+    foreach(_lang C CXX)
+      if(CMAKE_${_lang}_COMPILER_LOADED AND
+         CMAKE_${_lang}_COMPILER_ID STREQUAL "Clang" AND
+         CMAKE_${_lang}_SIMULATE_ID STREQUAL "MSVC" AND
+         CMAKE_${_lang}_COMPILER_FRONTEND_VARIANT STREQUAL "GNU" AND
+         CMAKE_${_lang}_COMPILER_VERSION VERSION_GREATER_EQUAL "16")
+        set(CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreaded
+            "-fms-runtime-lib=static" PARENT_SCOPE)
+        set(CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDebug
+            "-fms-runtime-lib=static_dbg" PARENT_SCOPE)
+        set(CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDLL
+            "-fms-runtime-lib=dll" PARENT_SCOPE)
+        set(CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_RUNTIME_LIBRARY_MultiThreadedDebugDLL
+            "-fms-runtime-lib=dll_dbg" PARENT_SCOPE)
+        set(CMAKE_${_lang}_COMPILE_OPTIONS_MSVC_DEBUG_INFORMATION_FORMAT_Embedded
+            -g -gcodeview PARENT_SCOPE)
+      endif()
+    endforeach()
+  endif()
+
   set(CMAKE_UTILS_CACHE_TOOL "${_cache_tool}" PARENT_SCOPE)
   set(CMAKE_UTILS_CACHE_EXECUTABLE "${_cache_executable}" PARENT_SCOPE)
 endfunction()
