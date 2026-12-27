@@ -210,18 +210,23 @@ replacement list in the shell, for example
 `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER` set to `AUTO` (the default),
 the first available complete compiler suite is selected. On Windows, the default
 `CMAKE_UTILS_LINKER_ORDER` is `MATCHING;SYSTEM;LD`. Elsewhere it is
-`MOLD;GOLD;MATCHING;SYSTEM;LD`: prefer mold,
+`WILD;MOLD;GOLD;MATCHING;SYSTEM;LD`: prefer wild, then mold,
 then GNU gold, then the compiler's matching linker (LLD for Clang, BFD for
-GCC, or link.exe for MSVC), then the platform linker and finally `ld`. mold
-and gold are considered for native Linux ELF targets; incompatible choices
-are skipped. Set the order explicitly to override these defaults. A Windows
-`ld` fallback is only used with a compatible GNU toolchain.
+GCC, or link.exe for MSVC), then the platform linker and finally `ld`. `wild`
+is used for native Linux ELF targets (Clang or GCC 16+, including native-arch
+Linux musl triples); `mold` supports native Linux ELF (`ld.mold`) and macOS
+(`ld64.mold`); `gold` is used only for compatible native Linux ELF targets.
+`LLVM` (`lld`) can also be placed directly in `CMAKE_UTILS_LINKER_ORDER`.
+Incompatible choices are skipped. Set the order explicitly to override these
+defaults. A Windows `ld` fallback is only used with a compatible GNU toolchain.
 
 Select explicitly with `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER`, for
 example `-DCMAKE_UTILS_COMPILER=GNU -DCMAKE_UTILS_LINKER=MOLD`. Linker values
-include `MOLD`, `GOLD`, `LLVM`, `GNU`, `MSVC`, `SYSTEM`, and `LD`; native
-CMake `CMAKE_LINKER_TYPE` also accepts supported CMake linker types. mold and
-gold require `ld.mold` and `ld.gold`, respectively. Compatible combinations
+include `WILD`, `MOLD`, `GOLD`, `LLVM`, `GNU`, `MSVC`, `SYSTEM`, and `LD`; native
+CMake `CMAKE_LINKER_TYPE` also accepts supported CMake linker types. `wild`
+requires `ld.wild`/`wild`, `mold` requires `ld.mold` (Linux) or `ld64.mold`
+(macOS), and `gold` requires `ld.gold`. On CMake 3.29–4.3, `WILD` automatically
+populates `CMAKE_<LANG>_USING_LINKER_WILD`. Compatible combinations
 depend on the platform and ABI.
 
 Native `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`, `CC`, and `CXX` settings

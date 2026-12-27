@@ -78,8 +78,18 @@ function(cmake_utils_configure_sccache_thinlto sccache)
   if(CMAKE_UTILS_LINKER AND NOT CMAKE_UTILS_LINKER MATCHES "^(AUTO|LLVM)$")
     return()
   endif()
+  # Never hijack fast native linkers (WILD / MOLD) back to LLD; sccache --dtlto
+  # requires LLD, so only activate it when LLD or no explicit fast linker is active.
+  if(CMAKE_LINKER_TYPE MATCHES "^(WILD|MOLD)$")
+    return()
+  endif()
   if(CMAKE_LINKER_TYPE AND NOT CMAKE_LINKER_TYPE STREQUAL "LLD" AND
      NOT CMAKE_LINKER_TYPE STREQUAL CMAKE_UTILS_INTERNAL_LINKER_TYPE)
+    return()
+  endif()
+  # Do not force ThinLTO in Debug/Dev/Sanitizer single-config builds.
+  if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_BUILD_TYPE AND
+     NOT CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
     return()
   endif()
 
