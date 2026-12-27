@@ -359,7 +359,7 @@ Features:
   - Unix without `sudo`/`doas`/root defaults to `$(HOME)/.local`.
   - Unix with `sudo`/`doas`/root defaults to `/usr` on Linux/Unix, `/opt/homebrew` on
     Apple Silicon macOS, and `/usr/local` on Intel macOS.
-- Full `DESTDIR` staging support for fakeroot and packaging installs.
+- Full `DESTDIR` staging support on Unix for fakeroot and packaging installs (explicitly rejected on Windows, where CMake installs directly to `PREFIX`).
 - `sudo make install` reuses the existing build and cached `CMAKE_COMMAND` without
   rebuilding as root, and restores `install_manifest.txt` ownership to `SUDO_UID:SUDO_GID`.
 - Prints `Install prefix`, optional `Staging DESTDIR`, and installed primary target paths

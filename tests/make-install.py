@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end tests for make/cmake.mk and make/uninstall.py."""
 
+import importlib.util
 import os
 from pathlib import Path
 import re
@@ -198,6 +199,23 @@ class CMakeMakefileTests(unittest.TestCase):
             self.assertNotEqual(win.returncode, 0)
             self.assertIn("PREFIX is required on Windows", win.stderr)
 
+            # Windows rejects DESTDIR staging on install and uninstall
+            for target in ("install", "uninstall"):
+                with self.subTest(target=target):
+                    win_staged = run_make(
+                        root,
+                        target,
+                        "UNAME_S=Windows_NT",
+                        "PREFIX=C:/install",
+                        "DESTDIR=C:/stage",
+                        check=False,
+                    )
+                    self.assertNotEqual(win_staged.returncode, 0)
+                    self.assertIn(
+                        "DESTDIR staging is not supported on Windows",
+                        win_staged.stderr,
+                    )
+
     def test_real_build_install_uninstall_with_and_without_destdir(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -288,6 +306,188 @@ class CMakeMakefileTests(unittest.TestCase):
             self.assertIn("Staging DESTDIR: /tmp/stage", res.stdout)
             self.assertIn("/tmp/stage/usr/bin/sample-cli", res.stdout)
             self.assertIn("/tmp/stage/usr/lib/libsample.so.1.2.3", res.stdout)
+
+
+def load_uninstall_module(script: Path):
+    prev_dont_write = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location("cmake_utils_uninstall", script)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = prev_dont_write
+
+
+class UninstallScriptTests(unittest.TestCase):
+    def run_uninstall(self, *args, check=True):
+        return subprocess.run(
+            [sys.executable, str(UNINSTALL_PY), *args],
+            check=check,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_direct_prefix_uninstall_and_outside_rejection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build_dir = root / "build"
+            build_dir.mkdir()
+
+            # Direct prefix install/uninstall works on both Unix and Windows.
+            prefix = root / "prefix"
+            installed = prefix / "bin" / "sample-cli"
+            installed.parent.mkdir(parents=True)
+            installed.write_text("bin", encoding="utf-8")
+            (build_dir / "install_manifest.txt").write_text(
+                f"{installed}\n", encoding="utf-8"
+            )
+            self.run_uninstall(
+                "--build-dir",
+                str(build_dir),
+                "--prefix",
+                str(prefix),
+            )
+            self.assertFalse(installed.exists())
+
+            # Path outside prefix must be rejected on direct-prefix uninstall.
+            outside = root / "outside" / "should-stay"
+            outside.parent.mkdir(parents=True)
+            outside.write_text("keep", encoding="utf-8")
+            (build_dir / "install_manifest.txt").write_text(
+                f"{outside}\n", encoding="utf-8"
+            )
+            failed = self.run_uninstall(
+                "--build-dir",
+                str(build_dir),
+                "--prefix",
+                str(prefix),
+                check=False,
+            )
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("Refusing to remove a path outside", failed.stderr)
+            self.assertTrue(outside.exists())
+
+            # Non-absolute manifest entries must be rejected.
+            (build_dir / "install_manifest.txt").write_text(
+                "bin/sample-cli\n", encoding="utf-8"
+            )
+            non_abs = self.run_uninstall(
+                "--build-dir",
+                str(build_dir),
+                "--prefix",
+                str(prefix),
+                check=False,
+            )
+            self.assertNotEqual(non_abs.returncode, 0)
+            self.assertIn("Refusing to remove a non-absolute path", non_abs.stderr)
+
+    @unittest.skipIf(os.name == "nt", "DESTDIR staging is Unix-only")
+    def test_unix_destdir_uninstall_and_outside_rejection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build_dir = root / "build"
+            build_dir.mkdir()
+
+            destdir = root / "stage"
+            staged_file = destdir / "usr" / "local" / "bin" / "sample-cli"
+            staged_file.parent.mkdir(parents=True)
+            staged_file.write_text("bin", encoding="utf-8")
+            (build_dir / "install_manifest.txt").write_text(
+                "/usr/local/bin/sample-cli\n", encoding="utf-8"
+            )
+            self.run_uninstall(
+                "--build-dir",
+                str(build_dir),
+                "--prefix",
+                "/usr/local",
+                "--destdir",
+                str(destdir),
+            )
+            self.assertFalse(staged_file.exists())
+
+            outside = destdir / "etc" / "should-stay"
+            outside.parent.mkdir(parents=True)
+            outside.write_text("keep", encoding="utf-8")
+            (build_dir / "install_manifest.txt").write_text(
+                "/etc/should-stay\n", encoding="utf-8"
+            )
+            failed = self.run_uninstall(
+                "--build-dir",
+                str(build_dir),
+                "--prefix",
+                "/usr/local",
+                "--destdir",
+                str(destdir),
+                check=False,
+            )
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("Refusing to remove a path outside", failed.stderr)
+            self.assertTrue(outside.exists())
+
+            rel_failed = self.run_uninstall(
+                "--build-dir",
+                str(build_dir),
+                "--prefix",
+                "usr/local",
+                "--destdir",
+                str(destdir),
+                check=False,
+            )
+            self.assertNotEqual(rel_failed.returncode, 0)
+            self.assertIn(
+                "PREFIX must be absolute when DESTDIR is set", rel_failed.stderr
+            )
+
+    def test_windows_destdir_staging_is_rejected(self):
+        module = load_uninstall_module(UNINSTALL_PY)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build_dir = root / "build"
+            build_dir.mkdir()
+            prefix = root / "prefix"
+            destdir = root / "stage"
+            staged_file = destdir / "usr" / "local" / "bin" / "sample-cli"
+            staged_file.parent.mkdir(parents=True)
+            staged_file.write_text("bin", encoding="utf-8")
+            (build_dir / "install_manifest.txt").write_text(
+                f"{prefix / 'bin' / 'sample-cli'}\n", encoding="utf-8"
+            )
+
+            for prefix_arg in (str(prefix), "/usr/local"):
+                with self.subTest(mode="module", prefix=prefix_arg):
+                    with self.assertRaises(SystemExit) as ctx:
+                        module.uninstall(
+                            build_dir,
+                            prefix_arg,
+                            str(destdir),
+                            is_windows=True,
+                        )
+                    self.assertIn(
+                        "DESTDIR staging is not supported on Windows",
+                        str(ctx.exception),
+                    )
+                    self.assertTrue(staged_file.exists())
+
+                if os.name == "nt":
+                    with self.subTest(mode="cli", prefix=prefix_arg):
+                        failed = self.run_uninstall(
+                            "--build-dir",
+                            str(build_dir),
+                            "--prefix",
+                            prefix_arg,
+                            "--destdir",
+                            str(destdir),
+                            check=False,
+                        )
+                        self.assertNotEqual(failed.returncode, 0)
+                        self.assertIn(
+                            "DESTDIR staging is not supported on Windows",
+                            failed.stderr,
+                        )
+                        self.assertTrue(staged_file.exists())
 
 
 if __name__ == "__main__":

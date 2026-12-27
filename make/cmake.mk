@@ -245,13 +245,12 @@ install:
 ifeq ($(strip $(PREFIX)),)
 	$(error PREFIX is required on Windows (for example: make install PREFIX=C:/path/to/install))
 endif
-	$(MAKE) build
 ifneq ($(strip $(DESTDIR)),)
-	"$(CMAKE)" -E env "DESTDIR=$(DESTDIR)" "$(CMAKE)" --install "$(BUILD_DIR)" --config "$(CMAKE_BUILD_TYPE)" --prefix "$(PREFIX)"
-else
-	"$(CMAKE)" --install "$(BUILD_DIR)" --config "$(CMAKE_BUILD_TYPE)" --prefix "$(PREFIX)"
+	$(error DESTDIR staging is not supported on Windows; set PREFIX directly instead)
 endif
-	@$(PYTHON) "$(CMAKE_UTILS_MAKE_DIR)print-install-summary.py" --prefix "$(PREFIX)" --destdir "$(DESTDIR)" --manifest "$(BUILD_DIR)/install_manifest.txt"
+	$(MAKE) build
+	"$(CMAKE)" --install "$(BUILD_DIR)" --config "$(CMAKE_BUILD_TYPE)" --prefix "$(PREFIX)"
+	@$(PYTHON) "$(CMAKE_UTILS_MAKE_DIR)print-install-summary.py" --prefix "$(PREFIX)" --manifest "$(BUILD_DIR)/install_manifest.txt"
 else
 install:
 	@set -eu; \
@@ -334,6 +333,11 @@ endif
 uninstall:
 ifeq ($(strip $(PREFIX)),)
 	$(error PREFIX is required (for example: make uninstall PREFIX=C:/path/to/install))
+endif
+ifeq ($(UNAME_S),Windows_NT)
+ifneq ($(strip $(DESTDIR)),)
+	$(error DESTDIR staging is not supported on Windows; uninstall directly from PREFIX)
+endif
 endif
 	$(PYTHON) "$(CMAKE_UTILS_UNINSTALL_SCRIPT)" --build-dir "$(BUILD_DIR)" --prefix "$(PREFIX)" $(if $(strip $(DESTDIR)),--destdir "$(DESTDIR)")
 
