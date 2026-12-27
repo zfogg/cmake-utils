@@ -3,10 +3,10 @@ include_guard(GLOBAL)
 # Select the fastest working linker for host-side tools (e.g. Recast, Raplace,
 # code generators) independently of any target cross-compilation settings.
 #
-# Host priority:
-#   - Linux:   WILD -> MOLD -> LLD -> SYSTEM
-#   - macOS:   MOLD -> LLD -> SYSTEM
-#   - Windows: LLD -> SYSTEM
+# Host priority (matching target OS defaults):
+#   - Linux / Unix: WILD -> MOLD -> LLD -> GOLD -> SYSTEM
+#   - macOS:        MOLD -> LLD -> SYSTEM (ld-prime / ld64)
+#   - Windows:      LLD -> SYSTEM (link.exe)
 function(cmake_utils_host_linker out_type out_flag out_path)
   set(_type "SYSTEM")
   set(_flag "")
@@ -57,14 +57,16 @@ function(cmake_utils_host_linker out_type out_flag out_path)
     endif()
     unset(_probe CACHE)
   else()
-    foreach(_cand_type WILD MOLD LLD)
+    foreach(_cand_type WILD MOLD LLD GOLD)
       set(_probe _cmake_utils_host_ld-NOTFOUND)
       if(_cand_type STREQUAL "WILD")
         find_program(_probe NAMES ld.wild wild HINTS ${_hints} NO_CMAKE_FIND_ROOT_PATH)
       elseif(_cand_type STREQUAL "MOLD")
         find_program(_probe NAMES ld.mold mold HINTS ${_hints} NO_CMAKE_FIND_ROOT_PATH)
-      else()
+      elseif(_cand_type STREQUAL "LLD")
         find_program(_probe NAMES ld.lld ld.lld-23 ld.lld-22 ld.lld-21 ld.lld-20 ld.lld-19 HINTS ${_hints} NO_CMAKE_FIND_ROOT_PATH)
+      else()
+        find_program(_probe NAMES ld.gold HINTS ${_hints} NO_CMAKE_FIND_ROOT_PATH)
       endif()
       if(_probe AND EXISTS "${_probe}")
         execute_process(COMMAND "${_probe}" --version RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
@@ -74,6 +76,8 @@ function(cmake_utils_host_linker out_type out_flag out_path)
             set(_flag "--ld-path=${_probe}")
           elseif(_cand_type STREQUAL "MOLD")
             set(_flag "-fuse-ld=mold")
+          elseif(_cand_type STREQUAL "GOLD")
+            set(_flag "-fuse-ld=gold")
           else()
             set(_flag "-fuse-ld=${_probe}")
           endif()
@@ -130,7 +134,7 @@ function(cmake_utils_host_cargo_linker_env out_linker_var out_linker_val out_rus
 
   if(NOT CMAKE_HOST_WIN32)
     cmake_utils_host_linker(_type _flag _path)
-    if(_type MATCHES "^(WILD|MOLD|LLD)$" AND _flag)
+    if(_type MATCHES "^(WILD|MOLD|LLD|GOLD)$" AND _flag)
       find_program(_cmake_utils_host_clang NAMES clang-23 clang-22 clang-21 clang NO_CMAKE_FIND_ROOT_PATH)
       find_program(_cmake_utils_host_rustc NAMES rustc NO_CMAKE_FIND_ROOT_PATH)
       if(_cmake_utils_host_clang AND _cmake_utils_host_rustc)

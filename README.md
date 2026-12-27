@@ -193,10 +193,31 @@ the library, check script, or list of symbols changes. Omit `CONFIGURATIONS`
 to check every configuration or pass `EXCLUDE_FROM_ALL` to run the check only
 when explicitly requested or when a consumer depends on it.
 
+## Unified toolchain setup (`Toolchain.cmake`)
+
+For most C/C++ projects, include `Toolchain.cmake` and call two functions
+around `project()`:
+
+```cmake
+include("${CMAKE_CURRENT_SOURCE_DIR}/deps/cmake-utils/Toolchain.cmake")
+cmake_utils_toolchain_pre_project()
+project(my_project VERSION 0.1.0 LANGUAGES C CXX)
+cmake_utils_toolchain_post_project()
+```
+
+`cmake_utils_toolchain_pre_project()` selects OS-specific compiler and linker
+defaults (top-level builds only unless `FORCE` is passed; optional
+`LEGACY_LLD_OPTION <var>` preserves `*_PREFER_LLD=OFF` opt-outs).
+`cmake_utils_toolchain_post_project()` configures compiler caching
+(`sccache -> ccache -> none`), optionally probes LTO linker compatibility
+(`ENABLE_LTO_PROBE` / `LTO_MIXED_LINK`), and registers a deferred
+end-of-configure toolchain summary (`NO_SUMMARY` disables it).
+
 ## Compiler and linker selection
 
 Include `build_system/Multiple.cmake` and call
-`cmake_utils_select_build_system()` before the top-level `project()` call:
+`cmake_utils_select_build_system()` before the top-level `project()` call (or
+use `Toolchain.cmake` above):
 
 ```cmake
 include(deps/cmake-utils/build_system/Multiple.cmake)
@@ -204,24 +225,27 @@ cmake_utils_select_build_system()
 project(my_project LANGUAGES C CXX)
 ```
 
-The default `CMAKE_UTILS_BUILD_SYSTEM_ORDER` is `LLVM;GNU;MSVC`. Quote a
-replacement list in the shell, for example
-`-DCMAKE_UTILS_BUILD_SYSTEM_ORDER="GNU;LLVM;MSVC"`. With both
-`CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER` set to `AUTO` (the default),
-the first available complete compiler suite is selected. The default
-`CMAKE_UTILS_LINKER_ORDER` is chosen per OS:
+With both `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER` set to `AUTO` (the
+default), the first available complete compiler suite and compatible linker are
+selected using OS-specific default orders:
 
-- **Linux / other Unix** (glibc & musl): `WILD;MOLD;LLVM;MATCHING;SYSTEM;LD` (`wild -> mold -> lld -> matching -> system -> ld`; GNU `gold` is opt-in only)
-- **macOS (`Darwin`)**: `MOLD;LLVM;SYSTEM;LD` (`mold -> ld64.lld -> Apple ld`)
-- **Windows / MSYS / CYGWIN**: `MATCHING;SYSTEM;LD` (`lld-link` / `link.exe`)
+- **Compiler order (`CMAKE_UTILS_BUILD_SYSTEM_ORDER`)** — `llvm -> gnu -> msvc`:
+  - **Linux / macOS / other Unix**: `LLVM;GNU` (`clang -> gcc`)
+  - **Windows / MSYS / CYGWIN**: `LLVM;GNU;MSVC` (`clang -> gcc -> cl.exe`)
+- **Linker order (`CMAKE_UTILS_LINKER_ORDER`)** — `wild -> mold -> lld -> gold -> ld-prime -> ld64 -> ld -> link.exe`:
+  - **Linux / other Unix**: `WILD;MOLD;LLVM;GOLD;MATCHING;LD;SYSTEM` (`wild -> mold -> lld -> gold -> bfd/ld`; `gold` automatically skips musl targets)
+  - **macOS (`Darwin`)**: `MOLD;LLVM;LD_PRIME;LD64;LD;SYSTEM` (`ld64.mold -> ld64.lld -> Apple ld-prime -> Apple ld64 / ld-classic -> ld`)
+  - **Windows / MSYS / CYGWIN**: `LLVM;LD;MSVC;SYSTEM` (`lld-link / ld.lld -> MinGW ld -> MSVC link.exe -> system`)
 
 `wild` is used for native Linux ELF targets (Clang or GCC 16+, including
 native-arch Linux musl triples); `mold` supports native Linux ELF (`ld.mold`,
-Clang or GCC 12.1+) and macOS (`ld64.mold`); `gold` is used only when
-explicitly requested on compatible native Linux ELF targets. Incompatible
-choices are skipped. Set `CMAKE_UTILS_LINKER_ORDER` explicitly to override
-these defaults. A Windows `ld` fallback is only used with a compatible GNU
-toolchain.
+Clang or GCC 12.1+) and macOS (`ld64.mold`); `gold` supports non-musl native
+Linux ELF targets (`ld.gold`); `LD_PRIME` detects Xcode 15+ Apple `ld_prime`
+and `LD64` selects Apple classic `ld64` (`APPLE_CLASSIC` / `-Wl,-ld_classic` on
+Xcode 15+, or `SYSTEM` on older Xcode). Incompatible choices are skipped. Set
+`CMAKE_UTILS_BUILD_SYSTEM_ORDER` or `CMAKE_UTILS_LINKER_ORDER` explicitly to
+override these defaults. `cmake_utils_select_linker()` runs linker-only
+selection for toolchains where the compiler is already fixed.
 
 ### Host tool linkers (`build_system/HostLinker.cmake`)
 
@@ -236,7 +260,7 @@ cmake_utils_host_linker_cmake_args(_host_linker_args)
 ```
 
 `cmake_utils_host_linker(out_type out_flag out_path)` selects the fastest
-available host linker (`WILD -> MOLD -> LLD -> SYSTEM` on Linux,
+available host linker (`WILD -> MOLD -> LLD -> GOLD -> SYSTEM` on Linux,
 `MOLD -> LLD -> SYSTEM` on macOS, `LLD -> SYSTEM` on Windows) independently of
 any target cross-compilation flags. `cmake_utils_host_cargo_linker_env()`
 returns the `CARGO_TARGET_<TRIPLE>_LINKER` and `_RUSTFLAGS` values needed to
@@ -258,7 +282,7 @@ cmake_utils_log_toolchain_summary()
 `CMAKE_UTILS_EFFECTIVE_LINKER_{TYPE,NAME,EXECUTABLE,FLAG,VERSION}` and
 `CMAKE_UTILS_IPO_SUMMARY`.
 
-### LTO / ThinLTO linker compatibility (`build_system/LtoLinker.cmake`)
+### LTO / ThinLTO and Apple Objective-C linker probes
 
 When a project enables IPO/ThinLTO (for example in `Release` or
 `RelWithDebInfo`), a linker that passes `--version` (such as Wild 0.11.0 or
@@ -273,14 +297,19 @@ include(deps/cmake-utils/build_system/LtoLinker.cmake)
 cmake_utils_select_lto_linker(_lto_ok MIXED_LINK ALLOW_FALLBACK OUT_ERROR _lto_err)
 ```
 
+For macOS projects that archive Objective-C Foundation objects into static
+libraries, `build_system/AppleObjcLinker.cmake` provides
+`cmake_utils_verify_macos_objc_linker()` to probe non-system Mach-O linkers and
+fall back to Apple `ld` (`SYSTEM`) if stub symbols fail to link.
+
 Select explicitly with `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER`, for
 example `-DCMAKE_UTILS_COMPILER=GNU -DCMAKE_UTILS_LINKER=MOLD`. Linker values
-include `WILD`, `MOLD`, `GOLD`, `LLVM`, `GNU`, `MSVC`, `SYSTEM`, and `LD`; native
-CMake `CMAKE_LINKER_TYPE` also accepts supported CMake linker types. `wild`
-requires `ld.wild`/`wild`, `mold` requires `ld.mold` (Linux) or `ld64.mold`
-(macOS), and `gold` requires `ld.gold`. On CMake 3.29–4.3, `WILD` automatically
-populates `CMAKE_<LANG>_USING_LINKER_WILD`. Compatible combinations
-depend on the platform and ABI.
+include `WILD`, `MOLD`, `LLVM`, `GOLD`, `LD_PRIME`, `LD64`, `GNU`, `LD`,
+`MSVC`, and `SYSTEM`; native CMake `CMAKE_LINKER_TYPE` also accepts supported
+CMake linker types. `wild` requires `ld.wild`/`wild`, `mold` requires `ld.mold`
+(Linux) or `ld64.mold` (macOS), and `gold` requires `ld.gold`. On CMake
+3.29–4.3, `WILD` automatically populates `CMAKE_<LANG>_USING_LINKER_WILD`.
+Compatible combinations depend on the platform and ABI.
 
 Native `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`, `CC`, and `CXX` settings
 take precedence over compiler selection. A specified `CMAKE_LINKER_TYPE`
