@@ -39,6 +39,8 @@ CMAKE_UTILS_UNINSTALL_SCRIPT ?= $(CMAKE_UTILS_MAKE_DIR)uninstall.py
 
 _CMAKE_UTILS_RAW_DEBUG := $(strip $(DEBUG))
 _CMAKE_UTILS_RAW_RELEASE := $(strip $(RELEASE))
+_CMAKE_UTILS_RAW_BUILD_TYPE := $(strip $(BUILD_TYPE))
+_CMAKE_UTILS_RAW_CMAKE_BUILD_TYPE := $(strip $(CMAKE_BUILD_TYPE))
 
 ifneq ($(_CMAKE_UTILS_RAW_DEBUG),)
 ifeq ($(filter 0 1,$(_CMAKE_UTILS_RAW_DEBUG)),)
@@ -66,16 +68,25 @@ else ifneq ($(_CMAKE_UTILS_RAW_RELEASE),)
 _CMAKE_UTILS_EXPLICIT_MODE := 1
 BUILD_TYPE := $(if $(filter 1,$(_CMAKE_UTILS_RAW_RELEASE)),Release,Debug)
 CMAKE_BUILD_TYPE := $(BUILD_TYPE)
+else ifneq ($(_CMAKE_UTILS_RAW_BUILD_TYPE)$(_CMAKE_UTILS_RAW_CMAKE_BUILD_TYPE),)
+_CMAKE_UTILS_EXPLICIT_MODE := 1
+ifeq ($(origin BUILD_TYPE),command line)
+BUILD_TYPE := $(_CMAKE_UTILS_RAW_BUILD_TYPE)
+CMAKE_BUILD_TYPE := $(BUILD_TYPE)
+else ifeq ($(origin CMAKE_BUILD_TYPE),command line)
+CMAKE_BUILD_TYPE := $(_CMAKE_UTILS_RAW_CMAKE_BUILD_TYPE)
+BUILD_TYPE := $(CMAKE_BUILD_TYPE)
+else ifneq ($(_CMAKE_UTILS_RAW_CMAKE_BUILD_TYPE),)
+CMAKE_BUILD_TYPE := $(_CMAKE_UTILS_RAW_CMAKE_BUILD_TYPE)
+BUILD_TYPE ?= $(CMAKE_BUILD_TYPE)
 else
-_CMAKE_UTILS_EXPLICIT_MODE := 0
-ifneq ($(strip $(CMAKE_BUILD_TYPE)),)
-BUILD_TYPE ?= $(strip $(CMAKE_BUILD_TYPE))
-else ifneq ($(strip $(BUILD_TYPE)),)
-CMAKE_BUILD_TYPE := $(strip $(BUILD_TYPE))
-else
-BUILD_TYPE := $(CMAKE_UTILS_DEFAULT_BUILD_TYPE)
+BUILD_TYPE := $(_CMAKE_UTILS_RAW_BUILD_TYPE)
 CMAKE_BUILD_TYPE := $(BUILD_TYPE)
 endif
+else
+_CMAKE_UTILS_EXPLICIT_MODE := 0
+BUILD_TYPE := $(CMAKE_UTILS_DEFAULT_BUILD_TYPE)
+CMAKE_BUILD_TYPE := $(BUILD_TYPE)
 endif
 
 IS_DEBUG := $(if $(filter Debug,$(BUILD_TYPE)),1,0)
@@ -105,10 +116,23 @@ CMAKE_ARGS ?=
 CMAKE_EXTRA_FLAGS ?=
 EXTRA_CMAKE_ARGS ?=
 
+_CMAKE_UTILS_BUILD_ROOT := $(if $(filter .,$(CMAKE_UTILS_SOURCE_DIR)),build,$(CMAKE_UTILS_SOURCE_DIR)/build)
+
+_CMAKE_UTILS_EXPLICIT_BUILD_DIR := 0
+ifeq ($(origin BUILD_DIR),command line)
+_CMAKE_UTILS_EXPLICIT_BUILD_DIR := 1
+else ifeq ($(origin BUILD_DIR),environment)
+_CMAKE_UTILS_EXPLICIT_BUILD_DIR := 1
+else ifeq ($(origin BUILD_DIR),environment override)
+_CMAKE_UTILS_EXPLICIT_BUILD_DIR := 1
+endif
+
+_CMAKE_UTILS_EXPLICIT_UNINSTALL_MODE := $(if $(filter 1,$(_CMAKE_UTILS_EXPLICIT_MODE) $(_CMAKE_UTILS_EXPLICIT_BUILD_DIR)),1,0)
+
 ifeq ($(CMAKE_UTILS_BUILD_DIR_LAYOUT),by-type)
-BUILD_DIR ?= $(if $(filter .,$(CMAKE_UTILS_SOURCE_DIR)),build/$(BUILD_TYPE),$(CMAKE_UTILS_SOURCE_DIR)/build/$(BUILD_TYPE))
+BUILD_DIR ?= $(_CMAKE_UTILS_BUILD_ROOT)/$(BUILD_TYPE)
 else
-BUILD_DIR ?= $(if $(filter .,$(CMAKE_UTILS_SOURCE_DIR)),build,$(CMAKE_UTILS_SOURCE_DIR)/build)
+BUILD_DIR ?= $(_CMAKE_UTILS_BUILD_ROOT)
 endif
 
 CMAKE_UTILS_PARALLEL_ARGS := $(if $(strip $(JOBS)),--parallel "$(JOBS)")
@@ -250,6 +274,7 @@ ifneq ($(strip $(DESTDIR)),)
 endif
 	$(MAKE) build
 	"$(CMAKE)" --install "$(BUILD_DIR)" --config "$(CMAKE_BUILD_TYPE)" --prefix "$(PREFIX)"
+	@$(PYTHON) "$(CMAKE_UTILS_MAKE_DIR)install-manifest.py" record --build-dir "$(BUILD_DIR)" --build-root "$(_CMAKE_UTILS_BUILD_ROOT)" --explicit-build-dir "$(_CMAKE_UTILS_EXPLICIT_BUILD_DIR)" --prefix "$(PREFIX)" --manifest "$(BUILD_DIR)/install_manifest.txt"
 	@$(PYTHON) "$(CMAKE_UTILS_MAKE_DIR)print-install-summary.py" --prefix "$(PREFIX)" --manifest "$(BUILD_DIR)/install_manifest.txt"
 else
 install:
@@ -265,8 +290,8 @@ install:
 	elif [ "$$(id -u 2>/dev/null || echo 1)" = "0" ] && [ -f "$$build_dir/cmake_install.cmake" ]; then \
 		elevated=1; \
 	fi; \
-	if [ "$$elevated" = "1" ] && [ ! -f "$$build_dir/cmake_install.cmake" ] && [ "$(CMAKE_UTILS_BUILD_DIR_LAYOUT)" = "by-type" ] && [ "$(origin BUILD_DIR)" != "command line" ] && [ "$(_CMAKE_UTILS_EXPLICIT_MODE)" = "0" ]; then \
-		for candidate in "$(if $(filter .,$(CMAKE_UTILS_SOURCE_DIR)),build,$(CMAKE_UTILS_SOURCE_DIR)/build)/Release" "$(if $(filter .,$(CMAKE_UTILS_SOURCE_DIR)),build,$(CMAKE_UTILS_SOURCE_DIR)/build)/Debug"; do \
+	if [ "$$elevated" = "1" ] && [ ! -f "$$build_dir/cmake_install.cmake" ] && [ "$(CMAKE_UTILS_BUILD_DIR_LAYOUT)" = "by-type" ] && [ "$(_CMAKE_UTILS_EXPLICIT_BUILD_DIR)" = "0" ] && [ "$(_CMAKE_UTILS_EXPLICIT_MODE)" = "0" ]; then \
+		for candidate in "$(_CMAKE_UTILS_BUILD_ROOT)/Release" "$(_CMAKE_UTILS_BUILD_ROOT)/Debug" "$(_CMAKE_UTILS_BUILD_ROOT)/RelWithDebInfo" "$(_CMAKE_UTILS_BUILD_ROOT)/MinSizeRel"; do \
 			if [ -f "$$candidate/cmake_install.cmake" ]; then \
 				build_dir="$$candidate"; \
 				break; \
@@ -293,8 +318,31 @@ install:
 	else \
 		MAKEFLAGS= "$$cmake_bin" --install "$$build_dir" --prefix "$(PREFIX)"; \
 	fi; \
-	if [ "$$(id -u 2>/dev/null || echo 1)" = "0" ] && [ -n "$${SUDO_UID:-}" ] && [ -n "$${SUDO_GID:-}" ] && [ -f "$$build_dir/install_manifest.txt" ]; then \
-		chown "$$SUDO_UID:$$SUDO_GID" "$$build_dir/install_manifest.txt"; \
+	if [ -f "$$build_dir/install_manifest.txt" ]; then \
+		if [ "$$(id -u 2>/dev/null || echo 1)" = "0" ] && [ -n "$${SUDO_UID:-}" ] && [ -n "$${SUDO_GID:-}" ]; then \
+			chown "$$SUDO_UID:$$SUDO_GID" "$$build_dir/install_manifest.txt"; \
+		fi; \
+		if [ "$(_CMAKE_UTILS_EXPLICIT_BUILD_DIR)" = "0" ] && [ -d "$(_CMAKE_UTILS_BUILD_ROOT)" ]; then \
+			manifest_store="$(_CMAKE_UTILS_BUILD_ROOT)/.cmake-utils-install-manifests"; \
+		else \
+			manifest_store="$$build_dir/.cmake-utils-install-manifests"; \
+		fi; \
+		{ \
+			printf '%s\n' '=== CMAKE_UTILS_INSTALL_MANIFEST ==='; \
+			printf 'BUILD_DIR=%s\n' "$$build_dir"; \
+			printf 'PREFIX=%s\n' "$(PREFIX)"; \
+			printf 'DESTDIR=%s\n' "$(DESTDIR)"; \
+			printf '%s\n' '--- BEGIN_MANIFEST ---'; \
+			while IFS= read -r path || [ -n "$$path" ]; do \
+				if [ -n "$$path" ]; then \
+					printf 'PATH=%s\n' "$$path"; \
+				fi; \
+			done < "$$build_dir/install_manifest.txt"; \
+			printf '%s\n' '--- END_MANIFEST ---'; \
+		} >> "$$manifest_store"; \
+		if [ "$$(id -u 2>/dev/null || echo 1)" = "0" ] && [ -n "$${SUDO_UID:-}" ] && [ -n "$${SUDO_GID:-}" ]; then \
+			chown "$$SUDO_UID:$$SUDO_GID" "$$manifest_store"; \
+		fi; \
 	fi; \
 	printf '\nInstall prefix: %s\n' "$(PREFIX)"; \
 	if [ -n "$(DESTDIR)" ]; then \
@@ -339,7 +387,7 @@ ifneq ($(strip $(DESTDIR)),)
 	$(error DESTDIR staging is not supported on Windows; uninstall directly from PREFIX)
 endif
 endif
-	$(PYTHON) "$(CMAKE_UTILS_UNINSTALL_SCRIPT)" --build-dir "$(BUILD_DIR)" --prefix "$(PREFIX)" $(if $(strip $(DESTDIR)),--destdir "$(DESTDIR)")
+	$(PYTHON) "$(CMAKE_UTILS_MAKE_DIR)install-manifest.py" uninstall --uninstall-script "$(CMAKE_UTILS_UNINSTALL_SCRIPT)" --build-dir "$(BUILD_DIR)" --build-root "$(_CMAKE_UTILS_BUILD_ROOT)" --prefix "$(PREFIX)" $(if $(strip $(DESTDIR)),--destdir "$(DESTDIR)") --explicit-mode "$(_CMAKE_UTILS_EXPLICIT_UNINSTALL_MODE)"
 
 ifeq ($(CMAKE_UTILS_ENABLE_CLEAN_TARGET),1)
 .PHONY: clean

@@ -361,7 +361,12 @@ Features:
     Apple Silicon macOS, and `/usr/local` on Intel macOS.
 - Full `DESTDIR` staging support on Unix for fakeroot and packaging installs (explicitly rejected on Windows, where CMake installs directly to `PREFIX`).
 - `sudo make install` reuses the existing build and cached `CMAKE_COMMAND` without
-  rebuilding as root, and restores `install_manifest.txt` ownership to `SUDO_UID:SUDO_GID`.
+  rebuilding as root, restores `install_manifest.txt` ownership to `SUDO_UID:SUDO_GID`,
+  and preserves the exact manifest used for installation so flagless `sudo make uninstall`
+  removes the installed files even after a `by-type` fallback install.
+- Explicit `DEBUG`, `RELEASE`, `BUILD_TYPE`, and `CMAKE_BUILD_TYPE` settings are treated as
+  explicit build modes and do not fall back to another build type on elevated install or
+  uninstall.
 - Prints `Install prefix`, optional `Staging DESTDIR`, and installed primary target paths
   (`.dll`, `.so`, `.a`, `.dylib`, `.lib`, executables) after installation.
 - Provides `uninstall` via `make/uninstall.py` with `--prefix` and `--destdir` validation.
