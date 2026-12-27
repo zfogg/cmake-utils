@@ -258,6 +258,21 @@ cmake_utils_log_toolchain_summary()
 `CMAKE_UTILS_EFFECTIVE_LINKER_{TYPE,NAME,EXECUTABLE,FLAG,VERSION}` and
 `CMAKE_UTILS_IPO_SUMMARY`.
 
+### LTO / ThinLTO linker compatibility (`build_system/LtoLinker.cmake`)
+
+When a project enables IPO/ThinLTO (for example in `Release` or
+`RelWithDebInfo`), a linker that passes `--version` (such as Wild 0.11.0 or
+mold without a linker plugin on mixed non-IPO targets) may still reject LLVM IR
+bitcode objects at link time. Include `build_system/LtoLinker.cmake` after
+`project()` to run a real LTO compile-and-link probe and automatically fall
+back to a proven LTO-capable linker (such as `LLD` on Linux Clang or Apple `ld`
+on macOS) while keeping fast linkers (`WILD`/`MOLD`) for non-LTO builds:
+
+```cmake
+include(deps/cmake-utils/build_system/LtoLinker.cmake)
+cmake_utils_select_lto_linker(_lto_ok MIXED_LINK ALLOW_FALLBACK OUT_ERROR _lto_err)
+```
+
 Select explicitly with `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER`, for
 example `-DCMAKE_UTILS_COMPILER=GNU -DCMAKE_UTILS_LINKER=MOLD`. Linker values
 include `WILD`, `MOLD`, `GOLD`, `LLVM`, `GNU`, `MSVC`, `SYSTEM`, and `LD`; native
