@@ -77,6 +77,13 @@ function(cmake_utils_toolchain_post_project)
     return()
   endif()
 
+  if(APPLE
+     AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT
+     AND EXISTS "/opt/homebrew")
+    set(CMAKE_INSTALL_PREFIX "/opt/homebrew"
+        CACHE PATH "Install path prefix, prepended onto install directories." FORCE)
+  endif()
+
   if(NOT _arg_NO_CACHE_LAUNCHER)
     include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CacheLauncher.cmake")
     cmake_utils_configure_cache_launcher()

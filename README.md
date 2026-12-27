@@ -333,3 +333,35 @@ selection, fallbacks and overrides with real Clang, LLD, GCC and Ninja. On
 Windows, run it in an MSVC developer environment with those tools on PATH to
 exercise MSVC as well. Project-specific dependencies and ABI requirements
 still apply.
+
+## make/cmake.mk
+
+Reusable Neovim-style GNU Make driver for CMake projects (`make && sudo make install`).
+
+Include it from a project's top-level `Makefile` after setting any optional overrides:
+
+```makefile
+CMAKE_UTILS_SOURCE_DIR ?= .
+CMAKE_UTILS_BUILD_DIR_LAYOUT ?= flat        # or by-type -> build/$(BUILD_TYPE)
+CMAKE_UTILS_DEFAULT_BUILD_TYPE ?= Release
+include deps/cmake-utils/make/cmake.mk
+```
+
+Features:
+
+- `make` aliases `make build` (`all: build`).
+- `DEBUG=1|0` and `RELEASE=1|0` map to `Debug`/`Release` and reject invalid values or
+  conflicting pairs (`DEBUG=1 RELEASE=1`, `DEBUG=0 RELEASE=0`).
+- Prefix defaults:
+  - Explicit `PREFIX`, `prefix`, `CMAKE_INSTALL_PREFIX`, or `-DCMAKE_INSTALL_PREFIX=...`
+    always wins.
+  - Windows requires an explicit `PREFIX` on `install` and `uninstall`.
+  - Unix without `sudo`/`doas`/root defaults to `$(HOME)/.local`.
+  - Unix with `sudo`/`doas`/root defaults to `/usr` on Linux/Unix, `/opt/homebrew` on
+    Apple Silicon macOS, and `/usr/local` on Intel macOS.
+- Full `DESTDIR` staging support for fakeroot and packaging installs.
+- `sudo make install` reuses the existing build and cached `CMAKE_COMMAND` without
+  rebuilding as root, and restores `install_manifest.txt` ownership to `SUDO_UID:SUDO_GID`.
+- Prints `Install prefix`, optional `Staging DESTDIR`, and installed primary target paths
+  (`.dll`, `.so`, `.a`, `.dylib`, `.lib`, executables) after installation.
+- Provides `uninstall` via `make/uninstall.py` with `--prefix` and `--destdir` validation.

@@ -26,6 +26,9 @@ jobs:
         run: python tests/worktree-sharing.py
       - name: Exercise launcher compatibility
         run: python tests/launcher-compatibility.py
+      - name: Exercise shared Makefile install driver
+        if: runner.os != 'Windows'
+        run: python tests/make-install.py
 
   thinlto:
     # The upstream LLVM binary is linked against libxml2.so.2, available on 24.04.
