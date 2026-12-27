@@ -1,5 +1,26 @@
 include("${CMAKE_CURRENT_LIST_DIR}/NativeELF.cmake")
 
+# GCC added -fuse-ld=mold in 12.1.
+function(_cmake_utils_mold_compiler_supported output)
+  set(_supported TRUE)
+  set(_compiler "${CMAKE_C_COMPILER}")
+  if(NOT _compiler)
+    set(_compiler "${_selected_program}")
+  endif()
+  if(NOT _compiler)
+    set(_compiler "${_cc}")
+  endif()
+  if(_family STREQUAL "GNU" AND _compiler)
+    execute_process(COMMAND "${_compiler}" -dumpversion
+      OUTPUT_VARIABLE _gcc_version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET
+      RESULT_VARIABLE _rc)
+    if(NOT _rc STREQUAL "0" OR _gcc_version VERSION_LESS 12.1)
+      set(_supported FALSE)
+    endif()
+  endif()
+  set(${output} "${_supported}" PARENT_SCOPE)
+endfunction()
+
 # mold supports native Linux ELF (ld.mold) and macOS ARM64 Mach-O (ld64.mold).
 function(cmake_utils_probe_linker_MOLD output)
   set(_cmake_utils_mold _cmake_utils_mold-NOTFOUND)
@@ -8,7 +29,8 @@ function(cmake_utils_probe_linker_MOLD output)
       HINTS "/opt/homebrew/bin" "/usr/local/bin")
   else()
     cmake_utils_native_elf(_native_elf)
-    if(_native_elf)
+    _cmake_utils_mold_compiler_supported(_compiler_ok)
+    if(_native_elf AND _compiler_ok)
       find_program(_cmake_utils_mold NAMES ld.mold)
     endif()
   endif()

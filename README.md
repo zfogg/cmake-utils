@@ -208,17 +208,55 @@ The default `CMAKE_UTILS_BUILD_SYSTEM_ORDER` is `LLVM;GNU;MSVC`. Quote a
 replacement list in the shell, for example
 `-DCMAKE_UTILS_BUILD_SYSTEM_ORDER="GNU;LLVM;MSVC"`. With both
 `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER` set to `AUTO` (the default),
-the first available complete compiler suite is selected. On Windows, the default
-`CMAKE_UTILS_LINKER_ORDER` is `MATCHING;SYSTEM;LD`. Elsewhere it is
-`WILD;MOLD;GOLD;MATCHING;SYSTEM;LD`: prefer wild, then mold,
-then GNU gold, then the compiler's matching linker (LLD for Clang, BFD for
-GCC, or link.exe for MSVC), then the platform linker and finally `ld`. `wild`
-is used for native Linux ELF targets (Clang or GCC 16+, including native-arch
-Linux musl triples); `mold` supports native Linux ELF (`ld.mold`) and macOS
-(`ld64.mold`); `gold` is used only for compatible native Linux ELF targets.
-`LLVM` (`lld`) can also be placed directly in `CMAKE_UTILS_LINKER_ORDER`.
-Incompatible choices are skipped. Set the order explicitly to override these
-defaults. A Windows `ld` fallback is only used with a compatible GNU toolchain.
+the first available complete compiler suite is selected. The default
+`CMAKE_UTILS_LINKER_ORDER` is chosen per OS:
+
+- **Linux / other Unix** (glibc & musl): `WILD;MOLD;LLVM;MATCHING;SYSTEM;LD` (`wild -> mold -> lld -> matching -> system -> ld`; GNU `gold` is opt-in only)
+- **macOS (`Darwin`)**: `MOLD;LLVM;SYSTEM;LD` (`mold -> ld64.lld -> Apple ld`)
+- **Windows / MSYS / CYGWIN**: `MATCHING;SYSTEM;LD` (`lld-link` / `link.exe`)
+
+`wild` is used for native Linux ELF targets (Clang or GCC 16+, including
+native-arch Linux musl triples); `mold` supports native Linux ELF (`ld.mold`,
+Clang or GCC 12.1+) and macOS (`ld64.mold`); `gold` is used only when
+explicitly requested on compatible native Linux ELF targets. Incompatible
+choices are skipped. Set `CMAKE_UTILS_LINKER_ORDER` explicitly to override
+these defaults. A Windows `ld` fallback is only used with a compatible GNU
+toolchain.
+
+### Host tool linkers (`build_system/HostLinker.cmake`)
+
+For host-side code generators and build tools (`ExternalProject_Add` or Cargo
+host binaries like `recast` and `raplace`), include
+`build_system/HostLinker.cmake`:
+
+```cmake
+include(deps/cmake-utils/build_system/HostLinker.cmake)
+cmake_utils_host_linker_cmake_args(_host_linker_args)
+# Pass ${_host_linker_args} to ExternalProject_Add(... CMAKE_ARGS ...)
+```
+
+`cmake_utils_host_linker(out_type out_flag out_path)` selects the fastest
+available host linker (`WILD -> MOLD -> LLD -> SYSTEM` on Linux,
+`MOLD -> LLD -> SYSTEM` on macOS, `LLD -> SYSTEM` on Windows) independently of
+any target cross-compilation flags. `cmake_utils_host_cargo_linker_env()`
+returns the `CARGO_TARGET_<TRIPLE>_LINKER` and `_RUSTFLAGS` values needed to
+link host Rust tools with Clang and the selected fast linker.
+
+### Effective linker introspection (`build_system/LinkerSummary.cmake`)
+
+Include `build_system/LinkerSummary.cmake` after `project()` and
+`cmake_utils_configure_cache_launcher()` to inspect the active linker and print
+a concise toolchain summary (top-level builds only by default; pass `ALWAYS`
+to log from subprojects):
+
+```cmake
+include(deps/cmake-utils/build_system/LinkerSummary.cmake)
+cmake_utils_log_toolchain_summary()
+```
+
+`cmake_utils_resolve_effective_linker()` exports
+`CMAKE_UTILS_EFFECTIVE_LINKER_{TYPE,NAME,EXECUTABLE,FLAG,VERSION}` and
+`CMAKE_UTILS_IPO_SUMMARY`.
 
 Select explicitly with `CMAKE_UTILS_COMPILER` and `CMAKE_UTILS_LINKER`, for
 example `-DCMAKE_UTILS_COMPILER=GNU -DCMAKE_UTILS_LINKER=MOLD`. Linker values
